@@ -6,8 +6,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SatGround } from './sat.js';
+import { SatGround } from './sat.js?v=2';
+import { createMarina } from './marina.js?v=3';
 
 {
 const $ = s => document.querySelector(s);
@@ -15,25 +17,33 @@ const lt = $('#lt'), lb = $('#lb');
 const prog = (t, f) => { lt.textContent = t; lb.style.width = (f * 100).toFixed(0) + '%'; };
 
 /* ---------------- zone + scenario text ---------------- */
-const Z = {0:['Mặt nước biển – cầu tàu, bến','#a9d3e6'],1:['Hành lang bảo vệ bờ biển','#2f6e3b'],2:['Rừng dương bảo tồn','#7dbb7f'],3:['Lưu trú sinh thái thấp tầng','#e9c25a'],4:['Dịch vụ – ẩm thực – thương mại','#e2805c'],5:['Quảng trường – lễ hội','#c0392b'],6:['Cổng đón tiếp – bãi xe','#8e72b8'],7:['Dân cư chỉnh trang – homestay','#dcaccb'],8:['Đất ngập nước – hồ cảnh quan','#4fa9a8'],9:['Vùng đệm nông nghiệp – nuôi trồng','#d3e0a8'],10:['Hạ tầng kỹ thuật','#9a9a9a'],11:['Thể thao – vui chơi biển','#f2a94b'],12:['Văn hóa – tâm linh','#a0522d'],13:['Wellness – cắm trại','#b4dbaa'],14:['Trục ĐT.913 – cầu tàu','#4a2c12'],15:['Trải nghiệm nuôi tôm – câu cá','#8fd1b5']};
+let Z = {};   // zone names and colours come with the plan data
 const SC = {
  HT:{t:'Hiện trạng',lead:'Giồng cát ven biển dài 9,5 km: vành đai rừng phi lao giữa ĐT.913 và kè biển, phía sau là vùng ao nuôi tôm dày đặc. Mọi đối tượng dựng từ bản vẽ hiện trạng 1/500 (v5).',
    figs:[['1.313,7 ha','diện tích trong ranh'],['152,5 ha','mặt biển trong ranh'],['1.276 ao','~282 ha nuôi tôm'],['7.929','điểm cây (~278 ha rừng)'],['973','nhà bán kiên cố, nhà tạm'],['166','bồn tròn lót bạt']]},
- PA1:{t:'PA1 · Rừng Dương Tĩnh Tại',lead:'Nghỉ dưỡng sinh thái dưới tán phi lao: villa nhà sàn gỗ ≤ 2 tầng, mật độ ≤ 10%. Khối ao phía Bắc thành khu bảo tồn đất ngập nước. Cầu tàu là lối dạo ngắm bình minh.',
-   figs:[['~393 ha','rừng, hành lang, đất ngập nước'],['88,6 ha','lưu trú sinh thái'],['424','villa nhà sàn (minh họa)'],['161,3 ha','đất ngập nước bảo tồn chim']]},
- PA2:{t:'PA2 · Làng Biển Trường Long Hòa',lead:'Văn hóa biển Kinh – Khmer và nghề nuôi tôm thành sản phẩm du lịch. Quảng trường Nghinh Ông tại Nhà Cúng Biển; ao ven trục thành khu câu cá, nuôi tôm trải nghiệm; dân cư làm homestay.',
-   figs:[['207,9 ha','trải nghiệm nuôi tôm'],['92,4 ha','làng homestay'],['7,8 ha','quảng trường Nghinh Ông'],['37,1 ha','rừng ngập mặn phục hồi']]},
- PA3:{t:'PA3 · Vòng Sóng Ba Động',lead:'Điểm nhấn kiến trúc: cầu tàu kết thúc bằng sàn vòng tròn Ø140 m trên biển với các cánh sóng cao 32 m. Quảng trường lễ hội đầu cầu, chuỗi hồ cảnh quan dọc ĐT.913, khách sạn thấp tầng.',
-   figs:[['31,1 ha','quảng trường lễ hội'],['127,5 ha','khách sạn, lưu trú'],['123,9 ha','hồ cảnh quan'],['100,4 ha','thể thao, vui chơi biển']]}
+ PA1:{t:'PA1 · Rừng, Hồ và Làng Biển',lead:'Trục ĐT.913 chia hai nửa rõ ràng: phía Bắc trả lại cho rừng ngập mặn, phía Nam là trung tâm dịch vụ rồi đến chuỗi biệt thự quanh hồ, tựa lưng vào đai rừng dương. Vùng ao phía Tây vẫn nuôi tôm, thêm homestay và trải nghiệm.',
+   nat:['Vuông tôm phía Bắc phá bờ từng đoạn cho nước triều vào, trồng đước và mắm; đường sàn gỗ men theo rạch cũ.','Hồ và biệt thự nằm trên dải đất rẫy giữa ĐT.913 và đai rừng dương; đai rừng chỉ có đường mòn, chòi ngắm và lều.','Vùng ao phía Tây giữ nguyên nghề nuôi tôm.'],
+   road:['Trung tâm dịch vụ kẹp giữa ĐT.913 và đường Nguyễn Xí, không mở trục mới.','Biệt thự nối vào Nguyễn Xí và đường ngang ra biển bằng đường nội bộ 4,5 m.'],
+   con:['Nước thải ao tôm nằm sát khu lưu trú: cần rạch thu gom riêng và ao lắng trước khi xả.','Biệt thự trải dài sau rừng, phải chừa lối ra biển công cộng.']},
+ PA2:{t:'PA2 · Rừng Ngập Mặn Cửa Sông',lead:'Phương án nhiều rừng nhất: phục hồi rừng ngập mặn cả phía Bắc lẫn phía Tây, liền một dải từ sông Láng Chim xuống giữa khu. Lưu trú gom thành cụm thấp tầng dọc ĐT.913, thể thao và làng chài ở phía Nam.',
+   nat:['Khoảng 620 ha rừng sinh thái liền mạch, ghép từ ao cũ và rạch cũ.','Ao cũ ở đoạn giữa thành hồ cảnh quan của cụm lưu trú, không lấp.','Đai rừng dương ven biển giữ nguyên, chỉ cắm trại và đi bộ.'],
+   road:['Dân cư bám ĐT.913 và đường lên Hải Đăng giữ lại, chỉnh trang làm homestay, hàng quán.','Quảng trường biển nằm đúng chỗ ĐT.913 gặp đường ven biển.'],
+   con:['Chuyển phần lớn ao tôm sang rừng: cần phương án sinh kế và lộ trình cho hộ nuôi.','Ít phòng nhất trong ba phương án nên thu hồi vốn chậm.']},
+ PA3:{t:'PA3 · Vòng Sóng và Kênh Đón Gió',lead:'Phương án năng động nhất: trung tâm hội nghị, khách sạn sát ĐT.913, kênh đón gió ngăn với sân golf 9 hố ngắn và công viên chủ đề, phố đêm ở phía Nam. Mảng ao phía Tây giữ làm hành lang xanh.',
+   nat:['Phía Bắc bảo tồn; khoảng 270 ha ao phía Tây giữ làm hành lang xanh, trữ nước và cắt lũ triều.','Golf chỉ dùng dải đất rẫy hẹp sau đai rừng dương, có hồ chứa mưa để tưới.','Kênh đón gió đưa gió biển vào giữa khu.'],
+   road:['Khách sạn bám ĐT.913, Nguyễn Xí và đường song song phía Tây.','Sân golf nằm dọc ĐT.913, từ kênh đón gió đến đường vào Thiền viện; phố đêm tại nút KDL Biển Ba Động cũ.'],
+   con:['Sân golf cần nhiều nước ngọt và dễ ảnh hưởng nước ngầm: chỉ nên làm khi tưới được bằng nước mưa và nước thải đã xử lý.','Mật độ công trình cao nhất, áp lực giao thông dồn lên ĐT.913.']}
 };
 const VIEWS = [
  ['Tổng thể',[3800,4600,5600],[150,0,200]],
- ['Trục ĐT.913',[-1450,260,-2120],[500,0,-2245]],
- ['Cầu tàu',[2350,150,-1820],[1480,0,-2235]],
- ['Rừng dương',[1550,170,-1150],[700,0,-1450]],
- ['Khu ao',[-1500,650,-400],[-250,0,-1700]],
- ['Thiền viện',[1100,240,1500],[350,0,950]],
- ['Phía Nam',[700,520,4400],[-650,0,3200]],
+ ['Bến du thuyền',[2060,185,-1950],[1590,0,-2240]],
+ ['Dạo bến',[1466,13,-2196],[1640,3,-2226]],
+ ['Rừng ngập mặn',[-420,300,-2280],[150,0,-3050]],
+ ['Trung tâm',[1500,330,-1120],[930,0,-1720]],
+ ['Hồ và lưu trú',[1420,300,400],[820,0,-260]],
+ ['Quảng trường',[430,190,1830],[90,0,1530]],
+ ['Phía Nam',[260,460,3750],[-700,0,3150]],
+ ['Phía Tây',[-1250,420,-700],[-250,0,-1500]],
  ['Hải đăng',[1750,330,-2900],[860,0,-3520]]
 ];
 
@@ -78,6 +88,9 @@ scene.fog = new THREE.Fog(fogCol, 7000, 34000);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * PR, innerHeight * PR, { type: THREE.HalfFloatType, samples: LITE ? 0 : 4 }));
 composer.setPixelRatio(PR); composer.setSize(innerWidth, innerHeight);
 composer.addPass(new RenderPass(scene, camera));
+// one invalid pixel would be smeared over the whole frame by the bloom blur: clean the image first
+composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); bool ok = c.r >= 0. && c.g >= 0. && c.b >= 0. && c.r < 60000. && c.g < 60000. && c.b < 60000.; gl_FragColor = vec4(ok ? min(c.rgb, vec3(40.)) : vec3(.35), 1.); }' }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .2, .55, .92); composer.addPass(bloom);
 if (LITE) { bloom.enabled = false; $('#tFx').checked = false; renderer.shadowMap.autoUpdate = false; }
 composer.addPass(new OutputPass());
@@ -107,6 +120,17 @@ function gable(w,d,h,x,y,z,col) { // ridge along x
 }
 const merge = a => mergeGeometries(a, false);
 const vmat = (o={}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...o });
+
+/* buildings whose dark glass lights up room by room after sunset */
+const uNightG = { value: 0 }, LIT = new Set(['hotel', 'conf', 'shop', 'villa', 'club', 'visitor', 'cafe', 'spa']);
+function litMat() {
+  const m = vmat(); m.onBeforeCompile = sh => { sh.uniforms.uNightG = uNightG;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 wp = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwp = instanceMatrix*wp;\n#endif\nvWp = (modelMatrix*wp).xyz; }');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNightG; varying vec3 vWp;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float isWin = step(vColor.r*1.5, vColor.b)*step(vColor.b, .4); vec3 q = floor(vec3((vWp.x+vWp.z)/3.4, vWp.y/3.4, (vWp.x-vWp.z)/9.)); float on = step(.38, fract(sin(dot(q, vec3(12.99, 78.2, 37.7)))*43758.5));
+      totalEmissiveRadiance += uNightG*isWin*mix(.12, 1.5, on)*vec3(1., .68, .34);`); };
+  return m;
+}
 
 /* models */
 const M = {};
@@ -184,6 +208,27 @@ M.angler = merge([cyl(.22, .25, .55, 0, .9, 0, '#34495e', 6), cyl(.24, .2, .65, 
 M.pitch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 M.court = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 M.roof = gable(1,1,1,0,0,0,'#ffffff');
+
+/* models added with the new plans */
+M.mang = merge([...[0, 1, 2].map(i => { const g = new THREE.CylinderGeometry(.05, .09, 1.9, 3); g.rotateZ(.5); g.translate(.55, .8, 0); g.rotateY(i * 2.1); return paint(g, '#6a5846'); }), cyl(.13, .17, 1.6, 0, 1.2, 0, '#5a4a3a', 4), ball(2.7, 0, 3.7, 0, '#2f6236', .68, 0), ball(1.9, 1.5, 3.2, .8, '#3f7a40', .7, 0), ball(1.7, -1.2, 3.1, -1, '#356b39', .7, 0)]);
+const hullG = (L, B, h, col) => { const s = new THREE.Shape(); s.moveTo(-L / 2, 0); s.quadraticCurveTo(-L * .25, -B / 2, 0, -B / 2); s.quadraticCurveTo(L * .3, -B / 2, L / 2, 0); s.quadraticCurveTo(L * .3, B / 2, 0, B / 2); s.quadraticCurveTo(-L * .25, B / 2, -L / 2, 0); const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return paint(g, col); };
+M.sampan = merge([hullG(7.5, 1.7, .55, '#7a5434'), hullG(6.6, 1.3, .58, '#a67c4d'), box(.5, .12, 1.2, -.9, .5, 0, '#c89b62'), box(.5, .12, 1.2, .9, .5, 0, '#c89b62'), ...[-1, 1.1].flatMap(x => [cyl(.2, .24, .6, x, .6, 0, x < 0 ? '#e4573d' : '#2f80b5', 6), ball(.15, x, 1.35, 0, '#d9a77b', 1, 1), cone(.42, .24, x, 1.45, 0, '#e8d28a', 8)]), cyl(.24, .24, .6, -2.8, .6, 0, '#30475e', 6), ball(.15, -2.8, 1.35, 0, '#d9a77b', 1, 1), cone(.42, .24, -2.8, 1.45, 0, '#e8d28a', 8)]);
+M.khmer = merge([...[-4, 0, 4].flatMap(x => [-3, 3].map(z => cyl(.2, .22, 2.2, x, 0, z, '#5c4330', 6))), box(10.5, .3, 8, 0, 2.2, 0, '#8a6a48'), box(8, 3, 5.6, -.6, 2.5, 0, '#c08a52'), box(.1, 2, 1.4, 3.42, 2.6, 0, '#3a2c20'), ...[-1.7, 1.7].map(z => box(.1, 1.1, .9, 3.42, 3.4, z, '#2a3a40')),
+  gable(11, 9.4, 2.4, -.3, 5.4, 0, '#b5532f'), gable(8.6, 6.4, 2.6, -.3, 6.5, 0, '#c4622f'), ...[-4.6, 4].map(x => cone(.22, 1.9, x, 8.7, 0, '#e2b13c', 5)), box(3, .16, 1.6, 6.4, 1.1, 0, '#8a6a48')]);
+M.stall = merge([box(3.6, .9, 2, 0, 0, 0, '#a9794a'), ...[[-1.8, -1.6], [1.8, -1.6], [-1.8, 1.6], [1.8, 1.6]].map(([x, z]) => cyl(.05, .05, 2.6, x, 0, z, '#ddd', 4)), gable(4.4, 4.2, .9, 0, 2.6, 0, '#ffffff'), box(3, .25, 1.4, 0, .9, 0, '#d98b3a')]);
+M.market = merge([box(14, .3, 18, 0, 0, 0, '#d9d1bf'), ...[-7.5, 0, 7.5].flatMap(z => [-5.5, 5.5].map(x => cyl(.22, .22, 4.4, x, .3, z, '#e9e2d2', 7))), box(9, 2.4, 14, -1, .3, 0, '#efe3c8'), gable(19.5, 15, 3.4, 0, 0, 0, '#a64b32').rotateY(Math.PI / 2).translate(0, 4.7, 0), gable(12, 7, 1.6, 0, 0, 0, '#c4622f').rotateY(Math.PI / 2).translate(0, 7.3, 0)]);
+M.amphi = (() => { const L = [cyl(9, 9, 1.1, 12, 0, 0, '#8d6840', 28), box(1.2, 7, 15, 20, 0, 0, '#e9e2d2')]; for (let k = 0; k < 7; k++) { const r0 = 15 + k * 3.1, g = new THREE.RingGeometry(r0, r0 + 3.1, 40, 1, Math.PI * .62, Math.PI * .76), h = .5 + k * .62; g.rotateX(-Math.PI / 2); g.translate(12, h, 0); L.push(paint(g, k % 2 ? '#d8d0bf' : '#c9bfa9')); const f = new THREE.CylinderGeometry(r0, r0, h, 40, 1, true, Math.PI * 1.12, Math.PI * .76); f.translate(12, h / 2, 0); f.scale(1, 1, 1); L.push(paint(f, '#b3a88f')); }
+  const pts = []; for (let i = 0; i <= 20; i++) { const t = i / 20 * Math.PI; pts.push(new THREE.Vector3(18, 1 + Math.sin(t) * 13, Math.cos(t) * 14)); } L.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, .6, 8), '#f7f7f2')); return merge(L); })();
+M.conf = (() => { const L = [box(78, 1, 46, 0, 0, 0, '#e4dccb')], N = 40, f = (r, y0, h, col, w = 0) => { const s = new THREE.Shape(); for (let i = 0; i <= N; i++) { const t = i / N * Math.PI * 2, q = 1 + .16 * Math.cos(t * 2 + .5) + .07 * Math.sin(t * 3 + w), x = Math.cos(t) * r * 1.55 * q, z = Math.sin(t) * r * .92 * q; i ? s.lineTo(x, z) : s.moveTo(x, z); } const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); L.push(paint(g, col)); };
+  f(21, 1, 5.4, '#5d8292'); f(23, 6.4, .9, '#f5f4ef'); f(17.5, 7.3, 4, '#6b90a0', .6); f(20, 11.3, .9, '#f5f4ef', .6); f(12.5, 12.2, 3, '#7ba0ae', 1.2); f(15, 15.2, .8, '#f5f4ef', 1.2); f(9, 16, .25, '#6f9a4f', 1.2); for (let i = 0; i < 9; i++) L.push(cyl(.25, .25, 5.4, 30 - i * 7.5, 1, 22.5, '#f5f4ef', 8)); return merge(L); })();
+M.zip = merge([...[[-2, -2], [2, -2], [-2, 2], [2, 2]].map(([x, z]) => cyl(.22, .34, 21, x, 0, z, '#6b4a2f', 6)), ...[5, 10, 15].flatMap(y => [box(4.4, .2, .2, 0, y, 2, '#8a6a48'), box(4.4, .2, .2, 0, y, -2, '#8a6a48'), box(.2, .2, 4.4, 2, y, 0, '#8a6a48'), box(.2, .2, 4.4, -2, y, 0, '#8a6a48')]), box(6, .35, 6, 0, 18, 0, '#a3825c'), cone(5, 2.6, 0, 21, 0, '#8a7b45', 4, Math.PI / 4)]);
+M.jetty = merge([box(62, .3, 3, 30, 1.5, 0, '#a7794c'), box(18, .3, 34, 66, .75, 0, '#b48a5a'), ...Array.from({ length: 9 }, (_, i) => [-1.2, 1.2].map(z => cyl(.16, .16, 3.4, 4 + i * 7, -1.8, z, '#4a4038', 6))).flat(), ...[-14, 14].flatMap(z => [-6, 6].map(x => cyl(.2, .2, 4.6, 66 + x, -1.6, z, '#4a4038', 6))),
+  ...[-13, -8, -3, 3, 8, 13].flatMap((z, i) => [hullG(5, 1, .4, brightCol(i)).translate(78, .1, z)]), ...[-10, 0, 10].map(z => hullG(7, 2.2, .8, '#f6f6f4').translate(52, -.2, z + (z ? 0 : 13.8))), ...[-9, 9].map(z => cone(3.4, 1.6, 66, 3.4, z, '#f2a65a', 6)), ...[-9, 9].map(z => cyl(.08, .08, 2.6, 66, 1, z, '#ddd', 5))]);
+M.pin = merge([cyl(.04, .04, 2.6, 0, 0, 0, '#f4f4f4', 5), box(.9, .55, .04, .45, 2, 0, '#e4333a'), cyl(.12, .12, .05, 0, .02, 0, '#222', 10)]);
+function brightCol(i) { return ['#e74c3c', '#f39c12', '#f4d03f', '#2e86c1', '#16a085', '#ffffff'][i % 6]; }
+M.wheel = (() => { const L = []; for (const z of [-1.2, 1.2]) { L.push(paint(new THREE.TorusGeometry(19, .28, 6, 64).translate(0, 0, z), '#f4f5f2'), paint(new THREE.TorusGeometry(14, .16, 5, 56).translate(0, 0, z), '#dfe4e6')); } for (let i = 0; i < 20; i++) { const g = new THREE.CylinderGeometry(.09, .09, 19, 4); g.translate(0, 9.5, 0); g.rotateZ(i / 20 * Math.PI * 2); L.push(paint(g, '#dfe4e6')); } const h = new THREE.CylinderGeometry(1.3, 1.3, 4, 16); h.rotateX(Math.PI / 2); L.push(paint(h, '#e4573d')); return merge(L); })();
+M.wheelLeg = merge([-3.4, 3.4].flatMap(z => [-9, 9].map(x => { const a = new THREE.Vector3(x, 0, z * 1.5), b = new THREE.Vector3(0, 23, z * .7), d = b.clone().sub(a), g = new THREE.CylinderGeometry(.35, .5, d.length(), 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a.x + b.x) / 2, 11.5, (a.z + b.z) / 2); return paint(g, '#f4f5f2'); })).concat([box(24, .8, 13, 0, 0, 0, '#d7d2c4')]));
+M.cabin = merge([cyl(1.25, 1, 1.9, 0, -2.5, 0, '#ffffff', 10), cone(1.35, .7, 0, -.6, 0, '#ffffff', 10)]);
 
 const rnd = (s => () => (s = Math.imul(s ^ s >>> 15, s | 1), s ^= s + Math.imul(s ^ s >>> 7, s | 61), ((s ^ s >>> 14) >>> 0) / 4294967296))(20241216);
 const hash = i => { let x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
@@ -283,13 +328,13 @@ async function getJSON(url) {
 const tl = new THREE.TextureLoader();
 const tex = u => new Promise(res => tl.load(u, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); res(t); }));
 
-const data = await getJSON('data/site.json');
+const data = await getJSON('data/site.json?v=12'); Z = data.Z;
 prog('Đang tải bản đồ nền…', .45);
 const T = {}; let k = 0;
-for (const n of ['HT','PA1','PA2','PA3']) { T[n] = await tex(`data/ground_${n}.jpg`); prog('Đang tải bản đồ nền…', .45 + (++k)*.08); }
-const WM = { HT: await tex('data/water_HT.png'), PA3: await tex('data/water_PA3.png') };
+for (const n of ['HT','PA1','PA2','PA3']) { T[n] = await tex(`data/ground_${n}.jpg?v=12`); prog('Đang tải bản đồ nền…', .45 + (++k)*.08); }
+const WM = { HT: await tex('data/water_HT.png') };
 for (const t of Object.values(WM)) t.colorSpace = THREE.NoColorSpace;
-const ZT = {}; for (const n of ['PA1','PA2','PA3']) ZT[n] = await tex(`data/zone_${n}.png`);
+const ZT = {}; for (const n of ['PA1','PA2','PA3']) ZT[n] = await tex(`data/zone_${n}.png?v=12`);
 prog('Đang dựng mô hình…', .8);
 
 const [tx0, tz0, tx1, tz1] = data.tex;
@@ -320,6 +365,7 @@ const pMat = pondMat(WM.HT, T.HT); const ponds = new THREE.Mesh(pGeo, pMat); sce
 let base = 'sat';
 const sat = new SatGround(scene, data.geo, {
   onFail: () => { $('#satNote').textContent = 'Không tải được ảnh vệ tinh (mạng hoặc trang chặn máy chủ ảnh): đang dùng nền dựng từ bản vẽ.'; setBase('cad'); },
+  onPause: p => { $('#satNote').textContent = p ? 'Máy chủ ảnh vệ tinh đang từ chối yêu cầu: chỗ chưa có ảnh nét sẽ mờ, có thể chuyển sang nền Bản vẽ.' : ''; },
   onProgress: n => { if (n === 1) $('#satNote').textContent = ''; }
 });
 if (location.search.includes('debug')) setInterval(() => { document.body.dataset.sat = [sat.loaded.size, sat.okCount, sat.group.children.filter(m => m.visible).length].join('/'); }, 250);
@@ -327,7 +373,7 @@ sat.anis = renderer.capabilities.getMaxAnisotropy();
 if (LITE) { sat.anis = Math.min(4, sat.anis); sat.keep = 260; sat.maxLoad = 6; }
 const [zr0, zr1, zr2, zr3] = data.geo.zoneRect;
 const zoneMat = new THREE.MeshLambertMaterial({ map: ZT.PA1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-const zoneMesh = new THREE.Mesh(new THREE.PlaneGeometry(zr2 - zr0, zr3 - zr1).rotateX(-Math.PI/2).translate((zr0+zr2)/2, .6, (zr1+zr3)/2), zoneMat);
+const zoneMesh = new THREE.Mesh(new THREE.PlaneGeometry(zr2 - zr0, zr3 - zr1).rotateX(-Math.PI/2).translate((zr0+zr2)/2, .16, (zr1+zr3)/2), zoneMat);
 zoneMesh.renderOrder = -1; zoneMesh.receiveShadow = true; scene.add(zoneMesh);
 function setBase(b) {
   base = b; document.querySelectorAll('#base button').forEach(x => x.setAttribute('aria-pressed', x.dataset.b === b));
@@ -355,6 +401,9 @@ function tubeAlong(pts, y, r, mat, closed) {
   const m = new THREE.Mesh(g, mat); m.renderOrder = 5; return m;
 }
 const bndGlow = tubeAlong(data.bnd, 2.2, 1.6, flowMat('#ff5a3c', 70, .08, .3, .6), true); scene.add(bndGlow);
+// options: same boundary, left open where it would cut through the marina basin
+const bndGlowP = (() => { const pts = []; along([...data.bnd, data.bnd[0]], 12, (x, z) => pts.push([x, z])); const hit = ([x, z]) => x > 1395 && z > -2440 && z < -1992, i0 = pts.findIndex((p, i) => hit(pts[(i + pts.length - 1) % pts.length]) && !hit(p));
+  return tubeAlong(pts.map((_, i) => pts[(i + i0) % pts.length]).filter(p => !hit(p)), 2.2, 1.6, flowMat('#ff5a3c', 70, .08, .3, .6)); })(); bndGlowP.visible = false; scene.add(bndGlowP);
 
 /* boundary */
 const bndLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(data.bnd.map(([x,z]) => new THREE.Vector3(x,3,z))), new THREE.LineDashedMaterial({ color: 0xff3b2f, dashSize: 30, gapSize: 16 }));
@@ -368,7 +417,9 @@ bndLine.computeLineDistances(); scene.add(bndLine); bndLine.visible = false;
 const TPS = 3, treeItems = []; data.trees.forEach(([x,z], i) => { for (let j = 0; j < TPS; j++) treeItems.push(j ? [x + (hash(i*3+j)-.5)*15, z + (hash(i*5+j+7)-.5)*15, i] : [x,z,i]); });
 const treeMat = vmat({ roughness: .9 });
 const trees = inst(M.casuarina, treeItems, treeMat, (o,[x,z],i,c) => { const s = .95 + hash(i*3.1)*.6; o.position.set(x + (hash(i*1.7)-.5)*5, 0, z + (hash(i*2.3)-.5)*5); o.scale.set(s, s*(.9+hash(i)*.3), s); o.rotation.y = hash(i)*6; c.setHSL(.27 + hash(i*5)*.06, .35, .55 + hash(i*9)*.3); }, { color: true });
-scene.add(trees); const treeBase = grab(trees);
+// casuarina belt filled in to the density of the satellite photo, identical in every scene (not counted as surveyed trees)
+const belt = inst(M.casuarina, LITE ? data.belt.filter((_, i) => i % 2) : data.belt, treeMat, (o,[x,z],i,c) => { const s = .9 + hash(i*2.9)*.5; o.position.set(x, 0, z); o.scale.set(s, s*(.9+hash(i)*.3), s); o.rotation.y = hash(i)*6; c.setHSL(.28 + hash(i*5)*.05, .33, .55 + hash(i*9)*.28); }, { color: true });
+scene.add(trees, belt); const treeBase = grab(trees);
 const crops = inst(M.bush, data.crops.flatMap(([x,z],i) => [[x,z],[x+(hash(i)-.5)*12, z+(hash(i+3)-.5)*12]]), vmat(), (o,[x,z],i,c) => { o.position.set(x,0,z); const s = .7 + hash(i)*.7; o.scale.setScalar(s); c.setHSL(.22 + hash(i*4)*.08, .45, .6 + hash(i)*.25); }, { color: true, cast: false });
 scene.add(crops);
 
@@ -424,45 +475,8 @@ function addGlow(g, pts) {
   if (!pts || !pts.length) return; const m = new THREE.MeshBasicMaterial({ color: 0xffc070, fog: false }); glowMats.push(m);
   const im = inst(glowGeo, pts, m, (o,[x,y,z]) => o.position.set(x,y,z), { cast: false }); im.visible = false; im.userData.glow = true; g.add(im);
 }
-function buildPier(g, ring) {
-  const { a, b, c } = data.pier, L = [], piles = [];
-  const deck = (p, q, w, y) => segBoxes([p,q], w, .5, y, '#8b6a45', L);
-  deck(a, b, 8, 4.2); deck(b, c, 8, 4.2);
-  segBoxes([[a[0],a[1]-3.9],[c[0],c[1]-3.9]], .15, 1.1, 4.7, '#5a4632', L); segBoxes([[a[0],a[1]+3.9],[c[0],c[1]+3.9]], .15, 1.1, 4.7, '#5a4632', L);
-  along([a,c], 8, (x,z) => { piles.push([x,z-3.4],[x,z+3.4]); });
-  const pl = []; along([a,c], 24, (x,z) => { L.push(cyl(.07,.09,5,x,4.7,z-3.9,'#33373a',6), box(.5,.2,.5,x,9.7,z-3.9,'#fff4c8')); pl.push([x, 9.5, z-3.9]); });
-  addGlow(g, pl);
-  // ponton + gangway
-  L.push(box(26,1.4,14,c[0]+16,-.6,c[1],'#c8c3b4'), box(26,.15,14,c[0]+16,.8,c[1],'#8b6a45'), box(10,.3,3,c[0]+4,2.4,c[1],'#8b6a45'));
-  // landing kiosk / pergola
-  L.push(...[[-6,-6],[6,-6],[-6,6],[6,6]].map(([x,z]) => cyl(.2,.2,4,a[0]-30+x,0,a[1]+25+z,'#6b4a2f',6)), box(15,.4,15,a[0]-30,4,a[1]+25,'#8a6a48'));
-  if (ring) {
-    const cx = 1720, cz = c[1];
-    const rg = new THREE.RingGeometry(62, 76, 96, 1); rg.rotateX(-Math.PI/2); rg.translate(cx, 5, cz); L.push(paint(rg,'#9b7a52'));
-    const rb = new THREE.RingGeometry(62, 76, 96, 1); rb.rotateX(Math.PI/2); rb.translate(cx, 4.6, cz); L.push(paint(rb,'#6e5638'));
-    for (let i = 0; i < 48; i++) { const t = i/48*Math.PI*2; piles.push([cx+Math.cos(t)*64, cz+Math.sin(t)*64], [cx+Math.cos(t)*74, cz+Math.sin(t)*74]); }
-    // wave blades
-    for (let i = 0; i < 5; i++) {
-      const t0 = i/5*Math.PI*2, pts = [];
-      for (let s = 0; s <= 24; s++) { const u = s/24, ang = t0 + u*1.05; const r = 69 - Math.sin(u*Math.PI)*8; pts.push(new THREE.Vector3(cx + Math.cos(ang)*r, 5 + Math.sin(u*Math.PI)*(30 - Math.abs(u-.62)*8), cz + Math.sin(ang)*r)); }
-      const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 1.5, 10, false); L.push(paint(tg,'#f7f7f2'));
-    }
-    const pl = new THREE.CylinderGeometry(22, 22, .6, 48); pl.translate(cx, 5.2, cz); L.push(paint(pl,'#7fb6c4'));
-    const rp = []; for (let i = 0; i < 64; i++) { const t = i/64*Math.PI*2; rp.push([cx+Math.cos(t)*76, cz+Math.sin(t)*76]); }
-    g.add(tubeAlong(rp, 5.6, .5, flowMat('#5fe3ff', 24, .35, .5), true));
-  }
-  const m = new THREE.Mesh(merge(L), vmat()); m.castShadow = m.receiveShadow = true; g.add(m);
-  const pm = inst(paint(new THREE.CylinderGeometry(.35,.35,8,8),'#4a4038'), piles, vmat(), (o,[x,z]) => o.position.set(x,.3,z)); g.add(pm);
-  for (let i = 0; i < 4; i++) addBoat(c[0] + 10 + i*6, c[1] + (i%2 ? 13 : -13) , i%2 ? .1 : -.1, g);
-  g.add(label('Cầu tàu – trục ĐT.913', (a[0]+c[0])/2, 26, a[1], 'k'));
-}
 function buildAxis(g) {
-  const st = [], lp = []; const ax = data.axis;
-  along(ax, 15, (x,z,a) => { const nx = Math.sin(a), nz = Math.cos(a); st.push([x + nx*16, z + nz*16], [x - nx*16, z - nz*16]); lp.push([x + nx*9, z + nz*9]); });
-  g.add(inst(M.shade, st, vmat(), (o,[x,z],i,c) => { o.position.set(x,0,z); o.scale.setScalar(.95 + hash(i)*.3); c.setHSL(.26, .4, .55 + hash(i)*.2); }, { color: true }));
-  g.add(inst(M.lamp, lp, vmat({ emissive: 0x000000 }), (o,[x,z]) => o.position.set(x,0,z)));
-  addGlow(g, lp.map(([x,z]) => [x, 5.2, z]));
-  g.add(tubeAlong([...ax, data.pier.c], 1.4, 1.3, flowMat('#ffb347', 36, .55, .25)));
+  g.add(tubeAlong(data.axis, 1.4, 1.1, flowMat('#ffb347', 36, .55, .25)));
   // trams
   const tg = merge([box(11,2.6,2.6,0,.5,0,'#f4f5f2'), box(10.6,.9,2.66,0,1.7,0,'#28485a'), box(11.2,.25,2.8,0,3.1,0,'#3f8f6e'), ...[-3.5,3.5].flatMap(x => [cyl(.45,.45,.3,x,.15,-1.3,'#222',10), cyl(.45,.45,.3,x,.15,1.3,'#222',10)])]);
   for (const [route,n] of [[data.tram,3],[data.tram2,3]]) {
@@ -498,14 +512,16 @@ const STEX = {
   sand: cvTex(256, (x, n) => noise(x, n, '#e8d6a6', .08, 1500, 2), 10),
   deck: cvTex(256, (x, n) => { for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#a27a52' : '#94704a'; x.fillRect(0, i * n / 16, n, n / 16 - 1); } }, 4),
 };
+STEX.fair = cvTex(256, (x, n) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#7fbf52' : '#72b148'; x.fillRect(0, i * n / 8, n, n / 8); } }, 44); STEX.green = cvTex(128, (x, n) => noise(x, n, '#9bd566', .05, 300, 2), 12);
 const pitchTex = cvTex(512, (x, n) => { const h = n * 68 / 105; for (let i = 0; i < 10; i++) { x.fillStyle = i % 2 ? '#3f9a3a' : '#48a640'; x.fillRect(i * n / 10, 0, n / 10, n); }
   x.strokeStyle = '#fff'; x.lineWidth = 3; const y0 = (n - h) / 2; x.strokeRect(4, y0 + 4, n - 8, h - 8); x.beginPath(); x.moveTo(n / 2, y0 + 4); x.lineTo(n / 2, y0 + h - 4); x.stroke(); x.beginPath(); x.arc(n / 2, n / 2, 45, 0, 7); x.stroke(); x.strokeRect(4, n / 2 - 100, 80, 200); x.strokeRect(n - 84, n / 2 - 100, 80, 200); }, 1);
 pitchTex.wrapS = pitchTex.wrapT = THREE.ClampToEdgeWrapping; pitchTex.repeat.set(1, 68 / 105); pitchTex.offset.set(0, (1 - 68 / 105) / 2);
 const courtTex = cvTex(256, (x, n) => { x.fillStyle = '#5a8f6a'; x.fillRect(0, 0, n, n); x.fillStyle = '#3d6fa8'; x.fillRect(n * .14, n * .2, n * .72, n * .6); x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(n * .14, n * .2, n * .72, n * .6); x.beginPath(); x.moveTo(n / 2, n * .2); x.lineTo(n / 2, n * .8); x.moveTo(n * .3, n / 2); x.lineTo(n * .7, n / 2); x.stroke(); x.strokeRect(n * .14, n * .27, n * .72, n * .46); }, 1);
 courtTex.wrapS = courtTex.wrapT = THREE.ClampToEdgeWrapping;
-const SURF_Y = { meadow: .22, garden: .22, marsh: .22, lawn: .26, gravel: .26, asphalt: .3, pave: .32, pave2: .32, plaza: .34, sand: .34, deck: .5, water: .4, pondw: .4, pool: .55 };
+const SURF_Y = { meadow: .22, garden: .22, marsh: .22, lawn: .26, gravel: .26, asphalt: .3, pave: .32, pave2: .32, plaza: .34, sand: .34, deck: .5, water: .4, creek: .4, pondw: .4, pool: .55, fair: .28, green: .31 };
 const SMAT = {};
 for (const [k, t] of Object.entries(STEX)) SMAT[k] = new THREE.MeshStandardMaterial({ map: t, roughness: k === 'asphalt' ? .8 : .95, polygonOffset: true, polygonOffsetFactor: -1 - (SURF_Y[k] || .2) * 10, polygonOffsetUnits: -4 });
+for (const k of ['marsh', 'garden', 'meadow']) Object.assign(SMAT[k], { transparent: true, opacity: k === 'marsh' ? .38 : .62, depthWrite: false });   // satellite photo stays readable below
 function lakeMat(col, rough) {
   const m = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uSun: { value: sunDir }, uSky: { value: new THREE.Color(.5, .6, .7) }, uFog: { value: fogCol }, uFogN: { value: 7000 }, uFogF: { value: 34000 }, uCol: { value: new THREE.Color(col) }, uR: { value: rough } },
     vertexShader: `#include <common>\n#include <logdepthbuf_pars_vertex>\n` + waterVert,
@@ -519,7 +535,7 @@ void main(){
   lakeMats.push(m); return m;
 }
 const lakeMats = [];
-const WMAT = { water: lakeMat('#1d5a63', .35), pondw: lakeMat('#2c5a50', .4), pool: lakeMat('#2bb4cf', .15) };
+const WMAT = { water: lakeMat('#1d5a63', .35), creek: lakeMat('#2f5f52', .35), pondw: lakeMat('#2c5a50', .4), pool: lakeMat('#2bb4cf', .15) };
 function surfGeo(polys, rep) {
   const gs = [];
   for (const [ext, ...holes] of polys) {
@@ -544,9 +560,9 @@ function ribbon(c, w, y) {
 }
 const RMAT = { road: ['#3e4043', .6], lane: ['#d8d2c4', .62], path: ['#cbb293', .64], trail: ['#b39a6e', .6], mark: ['#f4f4f4', .7] };
 const RM = {}; for (const [k, [c]] of Object.entries(RMAT)) RM[k] = new THREE.MeshStandardMaterial({ color: c, roughness: .9, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
-const PLAN_COL = { umbrella: brightC, cafe: ['#ffffff', '#e74c3c', '#f4d03f', '#16a085'], tent: ['#ffffff', '#f6d7a7', '#e9a36b', '#cfe3d6'], car: ['#e8e8e8', '#2b2b2b', '#b03a2e', '#5d6d7e', '#f4f6f6', '#1f618d', '#a9a9a9'], kayak: ['#e74c3c', '#f39c12', '#f4d03f', '#2e86c1'], flag: ['#d42a20', '#f4d03f', '#2e86c1'], angler: ['#ffffff', '#f6e3b4', '#d6eaf8', '#fadbd8'], shop: ['#ffffff', '#fff3e0', '#f2fbff', '#fff8f0'] };
-const PLAN_MODEL = { raft: 'raft', fishdeck: 'fishdeck', angler: 'angler', villa: 'villa', bungalow: 'bungalow', hotel: 'hotel', pavilion: 'pavilion', tent: 'tent', umbrella: 'umbrella', hut: 'hut', mangrove: 'mangrove', tower: 'tower', lamp: 'lamp', car: 'car', palm: 'palm', tree: 'tree', fruit: 'fruit', reed: 'reed', shade: 'shade', club: 'club', shop: 'shop', cafe: 'cafe', visitor: 'visitor', gate: 'gate', bus: 'bus', tankr: 'tankr', basin: 'basin', pool: 'pool', shed: 'shed', solar: 'solar', fountain: 'fountain', flag: 'flag', fire: 'fire', yoga: 'yoga', spa: 'spa', aerator: 'aerator', guard: 'guard', kiosk: 'kiosk', kayak: 'kayak', lounger: 'lounger', net: 'net', slide: 'slide' };
-const NATURE = new Set(['palm', 'tree', 'fruit', 'reed', 'mangrove', 'shade']);
+const PLAN_COL = { umbrella: brightC, cafe: ['#ffffff', '#e74c3c', '#f4d03f', '#16a085'], tent: ['#ffffff', '#f6d7a7', '#e9a36b', '#cfe3d6'], car: ['#e8e8e8', '#2b2b2b', '#b03a2e', '#5d6d7e', '#f4f6f6', '#1f618d', '#a9a9a9'], kayak: ['#e74c3c', '#f39c12', '#f4d03f', '#2e86c1'], flag: ['#d42a20', '#f4d03f', '#2e86c1'], angler: ['#ffffff', '#f6e3b4', '#d6eaf8', '#fadbd8'], stall: ['#ffffff', '#ffd7a0', '#ffb4a2', '#bfe6e0'], shop: ['#ffffff', '#fff3e0', '#f2fbff', '#fff8f0'] };
+const PLAN_MODEL = { raft: 'raft', fishdeck: 'fishdeck', angler: 'angler', villa: 'villa', bungalow: 'bungalow', hotel: 'hotel', pavilion: 'pavilion', tent: 'tent', umbrella: 'umbrella', hut: 'hut', mangrove: 'mangrove', tower: 'tower', lamp: 'lamp', car: 'car', palm: 'palm', tree: 'tree', fruit: 'fruit', reed: 'reed', shade: 'shade', club: 'club', shop: 'shop', cafe: 'cafe', visitor: 'visitor', gate: 'gate', bus: 'bus', tankr: 'tankr', basin: 'basin', pool: 'pool', shed: 'shed', solar: 'solar', fountain: 'fountain', flag: 'flag', fire: 'fire', yoga: 'yoga', spa: 'spa', aerator: 'aerator', guard: 'guard', kiosk: 'kiosk', kayak: 'kayak', lounger: 'lounger', net: 'net', slide: 'slide', mang: 'mang', sampan: 'sampan', khmer: 'khmer', stall: 'stall', market: 'market', amphi: 'amphi', conf: 'conf', zip: 'zip', jetty: 'jetty', pin: 'pin' };
+const NATURE = new Set(['palm', 'tree', 'fruit', 'reed', 'mangrove', 'mang', 'shade']);
 const planTrees = [];
 function bambooBridge(g, list) {
   const L = [], posts = [];
@@ -567,6 +583,17 @@ function bambooBridge(g, list) {
   const m = new THREE.Mesh(merge(L), vmat()); m.castShadow = m.receiveShadow = true; g.add(m);
   g.add(inst(paint(new THREE.CylinderGeometry(.06, .07, 1, 5).translate(0, .5, 0), '#8a6a3a'), posts, vmat(), (o, [x, z, y]) => { o.position.set(x, -.3, z); o.scale.set(1, y + 1.3, 1); }, { cast: false }));
 }
+const wheels = [], riders = [];
+function ferris(g, [x, z, a]) {
+  const f = new THREE.Group(), w = new THREE.Mesh(M.wheel, vmat({ roughness: .5 })), n = 20, cab = inst(M.cabin, Array.from({ length: n }, (_, i) => i), vmat({ roughness: .4 }), (o, i, k, c) => { o.position.set(0, 0, 0); c.set(brightC[k % 7]); }, { color: true }), leg = new THREE.Mesh(M.wheelLeg, vmat());
+  w.position.y = cab.position.y = 23; w.castShadow = leg.castShadow = true; f.add(w, cab, leg); f.position.set(x, 0, z); f.rotation.y = a; g.add(f); wheels.push({ g, w, cab, n });
+  const rim = tubeAlong(Array.from({ length: 48 }, (_, i) => [Math.cos(i / 48 * 6.2832) * 19.4, Math.sin(i / 48 * 6.2832) * 19.4]), 0, .16, flowMat('#ff7ad9', 14, .5, .35), true); rim.rotation.x = Math.PI / 2; w.add(rim);
+}
+function zipline(g, [a, b]) {
+  const A = new THREE.Vector3(a[0], 20, a[1]), B = new THREE.Vector3(b[0], 14, b[1]), at = u => A.clone().lerp(B, u).setY(20 - 6 * u - Math.sin(u * Math.PI) * 6);
+  g.add(new THREE.Mesh(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 17 }, (_, i) => at(i / 16))), 40, .07, 4), '#333333'), vmat()));
+  const m = new THREE.Mesh(merge([cyl(.22, .24, .8, 0, -1.9, 0, '#e4573d', 6), ball(.2, 0, -.9, 0, '#f4d03f', 1, 1), box(.05, .9, .05, 0, -1, 0, '#222'), box(.7, .2, .2, .3, -2.1, 0, '#30475e')]), vmat()); g.add(m); riders.push({ g, m, at, ph: a[0] });
+}
 function buildPlan(g, s) {
   const P = data.plan && data.plan[s]; if (!P) return;
   for (const [t, polys] of Object.entries(P.surf)) {
@@ -576,12 +603,13 @@ function buildPlan(g, s) {
   }
   const RG = {}; const boards = [];
   const bamboos = [];
-  for (const [t, w, c] of P.roads) { if (t === 'board') { boards.push(c); continue; } if (t === 'bamboo') { bamboos.push([w, c]); continue; } (RG[t] = RG[t] || []).push(ribbon(c, w, 0)); }
+  for (const [t, w, c] of P.roads) { if (t === 'board') { boards.push(c); continue; } if (t === 'bamboo') { bamboos.push([w, c]); continue; } if (t === 'zipline') { zipline(g, c); continue; } (RG[t] = RG[t] || []).push(ribbon(c, w, 0)); }
   for (const [t, gs] of Object.entries(RG)) { const m = new THREE.Mesh(mergeGeometries(gs, false), RM[t]); m.position.y = RMAT[t][1]; m.receiveShadow = true; m.renderOrder = -1; g.add(m); }
   if (boards.length) boardwalk(g, boards);
   if (bamboos.length) bambooBridge(g, bamboos);
-  for (const [t, rows] of Object.entries(P.obj)) {
-    if (!rows.length) continue;
+  for (const [t, all] of Object.entries(P.obj)) {
+    const rows = LITE && t === 'mang' ? all.filter((_, i) => i % 5 < 3) : all; if (!rows.length) continue;
+    if (t === 'ferris') { rows.forEach(r => ferris(g, r)); continue; }
     if (t === 'pitch' || t === 'court') {
       const m = new THREE.InstancedMesh(M[t], new THREE.MeshStandardMaterial({ map: t === 'pitch' ? pitchTex : courtTex, roughness: .9, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }), rows.length);
       const o = new THREE.Object3D(); rows.forEach((r, i) => { o.position.set(r[0], .6, r[1]); o.rotation.set(0, r[2], 0); o.scale.set(r[3], 1, r[4]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
@@ -589,56 +617,57 @@ function buildPlan(g, s) {
     }
     const geo = M[PLAN_MODEL[t]]; if (!geo) { console.warn('no model', t); continue; }
     const pal = PLAN_COL[t];
-    const im = inst(geo, rows, vmat(t === 'pool' || t === 'basin' ? { roughness: .2 } : {}), (o, r, i, c) => {
-      o.position.set(r[0], t === 'kayak' ? .45 : t === 'aerator' ? .35 : 0, r[1]); o.rotation.y = r[2];
+    const im = inst(geo, rows, LIT.has(t) ? litMat() : vmat(t === 'pool' || t === 'basin' ? { roughness: .2 } : {}), (o, r, i, c) => {
+      o.position.set(r[0], t === 'kayak' || t === 'sampan' ? .45 : t === 'aerator' ? .35 : 0, r[1]); o.rotation.y = r[2];
       if (r.length > 3) { if (NATURE.has(t)) o.scale.setScalar(r[3]); else o.scale.set(r[3], 1, r[4]); }
-      if (t === 'shop') o.rotation.y += Math.PI;
+      if (t === 'shop') o.rotation.y += Math.PI / 2;
       if (pal) c.set(pal[i % pal.length]); else if (NATURE.has(t)) c.setHSL(.25 + hash(i * 3.3) * .08, .3, .62 + hash(i) * .3); else c.set('#ffffff');
-    }, { color: true, cast: t !== 'reed' && t !== 'pool' && t !== 'basin' });
+    }, { color: true, cast: !['reed', 'pool', 'basin', 'pin', 'yoga'].includes(t) && !(LITE && t === 'mang') });
     g.add(im); if (NATURE.has(t)) planTrees.push(im);
     if (t === 'lamp') addGlow(g, rows.map(r => [r[0], 5.2, r[1]]));
     if (t === 'fire') addGlow(g, rows.map(r => [r[0], .9, r[1]]));
   }
 }
+const MAR = createMarina({ scene, renderer, LITE, H: { paint, box, cyl, cone, ball, gable, hash, segBoxes }, label, addGlow, tubeAlong, flowMat, waterCommon, waterVert, sunDir, fogCol, M, vmat });
+/* existing road network: kept on its CAD alignment in every option, resurfaced and lit */
+const exG = new THREE.Group(); exG.visible = false; scene.add(exG);
+{ const kerb = [], top = [], dash = [];
+  for (const [k, [w, c]] of Object.entries(data.ex)) { kerb.push(ribbon(c, w + 5, 0)); top.push(ribbon(c, w, 0)); if (w >= 7) along(c, 11, (x, z, a) => dash.push([x, z, a]));
+    exG.add(tubeAlong(c, .9, .32, flowMat('#ffe2a8', 60, .18, .12, 1.4))); }
+  for (const [gs, m, y] of [[kerb, RM.lane, .66], [top, RM.road, .74]]) { const q = new THREE.Mesh(mergeGeometries(gs, false), m); q.position.y = y; q.receiveShadow = true; q.renderOrder = -1; exG.add(q); }
+  exG.add(inst(box(4, .02, .18, 0, .8, 0, '#f4f4f4'), dash, vmat({ polygonOffset: true, polygonOffsetFactor: -14, polygonOffsetUnits: -14 }), (o, [x, z, a]) => { o.position.set(x, 0, z); o.rotation.y = a; }, { cast: false })); }
 for (const s of ['PA1','PA2','PA3']) {
   const g = new THREE.Group(), O = data.opts[s]; G[s] = g;
-  buildPier(g, s === 'PA3'); buildAxis(g); boardwalk(g, O.boardwalk);
-  buildPlan(g, s);
+  buildAxis(g); data.kpi[s].berths = MAR.build(s, g).berths; buildPlan(g, s);
   O.labels.forEach(([kz,x,z,a]) => { const lb = label(`${Z[kz][0]} · ${String(a).replace('.',',')} ha`, x, 18, z, 'z', Z[kz][1]); lb.element.title = 'Bấm để bay tới khu này'; lb.element.onclick = () => flyTo(x, z, Math.max(220, Math.sqrt(a) * 55)); g.add(lb); });
+  O.spots.forEach(([n,x,z]) => { const lb = label(n, x, 34, z, 'k'); lb.element.title = 'Bấm để bay tới đây'; lb.element.onclick = () => flyTo(x, z, 260); g.add(lb); });
   scene.add(g); g.visible = false;
 }
-// PA2: Nghinh Ông dragon boat + flags at Nhà Cúng Biển plaza
-{ const p = poi('Nhà Cúng Biển'); if (p) { const g = G.PA2;
-  const b = addBoat(p[1]+40, p[2]+40, .6, g); b.scale.set(1.6,1.4,1.4);
-  const fl = []; for (let i = 0; i < 24; i++) { const t = i/24*Math.PI*2; fl.push([p[1]+Math.cos(t)*120, p[2]+Math.sin(t)*120]); }
-  g.add(inst(merge([cyl(.08,.08,9,0,0,0,'#ddd',5), box(.05,1.6,2.6,0,7.2,1.3,'#ffffff')]), fl, vmat(), (o,[x,z],i,c) => { o.position.set(x,0,z); c.set(['#d42a20','#f4d03f','#2e86c1'][i%3]); }, { color: true }));
-  g.add(label('Quảng trường Nghinh Ông', p[1], 40, p[2], 'k')); } }
-// PA3: festival stage at landing plaza
-{ const g = G.PA3, [ax, az] = data.pier.a; const L = [];
-  const arc = []; for (let s = 0; s <= 30; s++) { const t = s/30*Math.PI; arc.push(new THREE.Vector3(ax-110 + Math.cos(t)*0, 1 + Math.sin(t)*22, az + 120 + (s/30-.5)*60)); }
-  L.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc), 40, 1.1, 8), '#f7f7f2'), box(46,1.4,24,ax-110,0,az+120,'#3a3a3a'));
-  for (let i = -3; i <= 3; i++) L.push(cyl(.15,.15,14,ax-60,0,az+120+i*10,'#ddd',6), box(.05,2,4,ax-60,11,az+122+i*10,brightC[(i+3)%7]));
-  const m = new THREE.Mesh(merge(L), vmat()); m.castShadow = true; g.add(m); g.add(label('Sân khấu lễ hội biển', ax-110, 40, az+120, 'k')); g.add(label('Vòng Sóng Ø140 m', 1720, 48, data.pier.c[1], 'k')); }
 
 /* ---------------- UI ---------------- */
 let cur = 'HT';
 const side = $('#side');
+const nf = v => String(v).replace('.', ',');
 function renderSide(s) {
-  const d = SC[s]; let h = `<h2>${d.t}</h2><p class="lead">${d.lead}</p><div class="figs">${d.figs.map(([b,t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div>`;
+  const d = SC[s]; if (s !== 'HT') { const k = data.kpi[s]; d.figs = [[nf(Math.round(data.stats[s][2])) + ' ha', 'rừng ngập mặn, rừng dương sinh thái'], [nf(k.treeKept) + '%', 'điểm cây hiện có giữ lại'], [k.roadOld >= 18 ? nf(k.roadOld) + ' km' : nf(k.roadOld) + ' km', 'đường hiện hữu làm khung'], [nf(k.roadNew) + ' km', 'đường nội bộ mở thêm'], [`${k.houseKept}/973`, 'nhà dân giữ lại'], [k.units.toLocaleString('vi-VN'), 'phòng, căn lưu trú (minh họa)']]; } let h = `<h2>${d.t}</h2><p class="lead">${d.lead}</p><div class="figs">${d.figs.map(([b,t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div>`;
   if (s === 'HT') {
     h += `<h3>Lớp dữ liệu từ bản vẽ</h3><div class="leg">${[['#5e7a45','Rừng, cây lâu năm (KYHIEU rungcaybui)'],['#9fb468','Hoa màu, cỏ (HOAMAU)'],['#56705a','Ao nuôi (MUONG AO)'],['#22313a','Bồn tròn lót bạt'],['#4b4b4b','Đường nhựa'],['#bdbab0','Đường bê tông, kè biển'],['#b39a6b','Đường đất'],['#f1ece0','Nhà (NHA BKC, NHA TAM)'],['#ff3b2f','Ranh giới KDL']].map(([c,n]) => `<i style="background:${c}"></i><span>${n}</span><span></span>`).join('')}</div>`;
   } else {
+    const li = a => `<ul class="pts">${a.map(t => `<li>${t}</li>`).join('')}</ul>`;
+    h += `<h3>Nương theo thiên nhiên</h3>${li(d.nat)}<h3>Bám đường hiện hữu</h3>${li(d.road)}<h3>Điểm còn phải giải quyết</h3>${li([...d.con, 'Bến du thuyền ' + data.kpi[s].berths + ' chỗ neo là quy mô minh họa: bản vẽ chưa có độ sâu nước, bờ ở đây nhiều phù sa nên phải khảo sát bồi lắng và nạo vét.'])}`;
     const st = data.stats[s]; const rows = Object.entries(st).map(([k,v]) => [+k, v]).sort((a,b) => b[1]-a[1]); const mx = rows[0][1];
     h += `<h3>Cơ cấu sử dụng đất (ha)</h3><div class="leg">${rows.map(([k,v]) => `<i style="background:${Z[k][1]}"></i><span>${Z[k][0]}</span><b>${v.toFixed(1).replace('.',',')}</b><span class="bar"><u style="width:${v/mx*100}%;background:${Z[k][1]}"></u></span>`).join('')}</div>`;
   }
   side.innerHTML = h;
 }
+function showBnd() { const on = $('#tBnd').checked; bndGlow.visible = on && cur === 'HT'; bndGlowP.visible = on && cur !== 'HT'; }
 function setScene(s) {
-  cur = s;
+  cur = s; showBnd();
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === s));
   for (const k in G) G[k].visible = k === s;
+  exG.visible = s !== 'HT'; MAR.show(s);
   applyGround();
-  pMat.uniforms.uMask.value = s === 'PA3' ? WM.PA3 : WM.HT;
+  pMat.uniforms.uMask.value = WM.HT;
   const O = data.opts[s];
   hideSet(trees, treeBase, new Set(O ? O.treeRemove.flatMap(i => [i*3, i*3+1, i*3+2]) : []));
   const hr = new Set(O ? O.houseRemove : []); hideSet(houses, houseBase, hr); hideSet(roofs, roofBase, hr);
@@ -651,8 +680,8 @@ $('#tFx').onchange = e => { bloom.enabled = e.target.checked; };
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setScene(b.dataset.s));
 $('#tZone').onchange = applyGround;
 $('#tLab').onchange = e => { $('#labels').style.display = e.target.checked ? '' : 'none'; };
-$('#tTree').onchange = e => { trees.visible = crops.visible = e.target.checked; planTrees.forEach(m => m.visible = e.target.checked); };
-$('#tBnd').onchange = e => { bndGlow.visible = e.target.checked; };
+$('#tTree').onchange = e => { trees.visible = belt.visible = crops.visible = e.target.checked; planTrees.forEach(m => m.visible = e.target.checked); };
+$('#tBnd').onchange = e => { showBnd(); };
 $('#tShadow').onchange = e => { renderer.shadowMap.enabled = e.target.checked; renderer.shadowMap.needsUpdate = true; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); };
 $('#hide').onclick = () => { const c = document.body.classList.toggle('clean'); $('#hide').setAttribute('aria-pressed', c); $('#hide').setAttribute('aria-label', c ? 'Hiện bảng điều khiển' : 'Ẩn bảng điều khiển'); };
 
@@ -668,10 +697,10 @@ function setSun(hh) {
   hemi.intensity = .45 + day*.55; hemi.color.setHSL(.6, .45 - day*.25, .5 + day*.4);
   sat.setBright(1.55 + night*1.6);
   bloom.strength = .18 + night*.6; bloom.threshold = .92 - night*.3; bloom.radius = .55 + night*.2;
-  glowMats.forEach(m => m.color.setRGB(1, .72, .38).multiplyScalar(1 + night*7));
+  uNightG.value = night; glowMats.forEach(m => m.color.setRGB(1, .72, .38).multiplyScalar(1 + night*2.6));
   scene.traverse(o => { if (o.userData.glow) o.visible = night > .02; });
-  flowMats.forEach(m => m.uniforms.uNight.value = night);
-  renderer.toneMappingExposure = .5 + day*.18;
+  flowMats.forEach(m => m.uniforms.uNight.value = night); MAR.setNight(night, day);
+  renderer.toneMappingExposure = .5 + day*.4;
   fogCol.setHSL(.55, .2 + (1-day)*.1, .35 + day*.45); scene.fog.color.copy(fogCol);
   const skyC = new THREE.Color().setHSL(.56, .3, .3 + day*.22); sea.material.uniforms.uSky.value.copy(skyC); pMat.uniforms.uSky.value.copy(skyC);
 }
@@ -692,10 +721,10 @@ function flyTo(x, z, d) { tour = null; if (tall()) d *= 1.15; fly = { p0: camera
 const viewPose = i => { let [,p,t] = VIEWS[i]; if (tall()) { if (i === 0) return [[-2900, 7600, 8300], [100, 0, 350]]; p = p.map((v, k) => t[k] + (v - t[k]) * 1.25); } return [p, t]; };
 function goView(i, dur = 2600) { const [p,t] = viewPose(i); fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...p), t1: new THREE.Vector3(...t), s: performance.now(), d: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : dur }; }
 const views = $('#views');
-views.innerHTML = VIEWS.map(([n],i) => `<button class="btn" data-v="${i}">${n}</button>`).join('') + '<button class="btn play" id="tour">▶ Tour trình chiếu</button>';
+views.innerHTML = VIEWS.map(([n],i) => `<button class="btn" data-v="${i}">${n}</button>`).join('') + '<button class="btn play" id="tour">▶ Tour</button>';
 views.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { tour = null; goView(+b.dataset.v); });
 let tour = null;
-$('#tour').onclick = () => { if (tour) { tour = null; $('#tour').textContent = '▶ Tour trình chiếu'; return; } tour = { i: 0, next: 0 }; $('#tour').textContent = '■ Dừng tour'; };
+$('#tour').onclick = () => { if (tour) { tour = null; $('#tour').textContent = '▶ Tour'; return; } tour = { i: 0, next: 0 }; $('#tour').textContent = '■ Dừng tour'; };
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const n = +e.key; if (n >= 1 && n <= 4) setScene(['HT','PA1','PA2','PA3'][n-1]); if (e.key === 'ArrowRight') goView((VIEWS.findIndex(v => v === lastV) + 1) % VIEWS.length); });
 let lastV = VIEWS[0];
 controls.addEventListener('start', () => { fly = null; });
@@ -704,15 +733,15 @@ let wasTall = tall();
 addEventListener('resize', () => { fit(); if (tall() !== wasTall) { wasTall = tall(); if (camera.position.y > 3000) goView(0, 900); } renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth, innerHeight); lr.setSize(innerWidth, innerHeight); });
 
 setScene('HT'); setBase('sat'); setSun(8);
+if (location.search.includes('debug')) window.DBG = { camera, controls, setScene, setSun, renderer, look: (p, t) => { fly = null; tour = null; camera.position.set(...p); controls.target.set(...t); controls.update(); } };
 prog('Sẵn sàng', 1);
 setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 700); goView(0, 6500); }, 250);
 
 /* small screens: hide labels that would overlap a more important one */
-const smallQ = matchMedia('(max-width:900px),(max-height:500px)'); let labAt = 0;
+let labAt = 0;
 const rank = c => c.contains('k') ? 0 : c.contains('z') ? 1 : c.contains('r') ? 3 : 2;
 function declutter() {
   const els = [...$('#labels').children].filter(e => e.style.display !== 'none');
-  if (!smallQ.matches) { els.forEach(e => e.classList.remove('off')); return; }
   const it = els.map(e => ({ e, r: e.getBoundingClientRect(), k: rank(e.classList) })).sort((a, b) => a.k - b.k || b.r.top - a.r.top), kept = [];
   for (const o of it) { const r = o.r, hit = r.left < 2 || r.right > innerWidth - 2 || kept.some(q => r.left < q.right + 6 && r.right > q.left - 6 && r.top < q.bottom + 5 && r.bottom > q.top - 5);
     o.e.classList.toggle('off', hit); if (!hit) kept.push(r); }
@@ -730,7 +759,7 @@ function lite(tg, ext) {
 }
 
 /* ---------------- loop ---------------- */
-const clock = new THREE.Clock(); const tmp = new THREE.Vector3();
+const _m = new THREE.Matrix4(); const clock = new THREE.Clock(); const tmp = new THREE.Vector3();
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime;
@@ -741,6 +770,9 @@ renderer.setAnimationLoop(() => {
   controls.update();
   sea.material.uniforms.uTime.value = t; pMat.uniforms.uTime.value = t; flowMats.forEach(m => m.uniforms.uTime.value = t); lakeMats.forEach(m => m.uniforms.uTime.value = t);
   sat.update(camera, innerHeight);
+  MAR.update(t, dt, camera);
+  wheels.forEach(({ g, w, cab, n }) => { if (!g.visible) return; const a = t * .07; w.rotation.z = a; for (let i = 0; i < n; i++) { const q = a + i / n * Math.PI * 2; _m.makeTranslation(Math.cos(q) * 19, Math.sin(q) * 19, 0); cab.setMatrixAt(i, _m); } cab.instanceMatrix.needsUpdate = true; });
+  riders.forEach(({ g, m, at, ph }) => { if (g.visible) m.position.copy(at((t * .07 + ph) % 1)); });
   rotors.forEach(r => r.rotation.x += dt * r.userData.sp);
   boats.forEach(b => { b.position.y = Math.sin(t*1.3 + b.userData.ph)*.35; b.rotation.z = Math.sin(t*1.1 + b.userData.ph)*.04; });
   trams.forEach(m => { if (!m.parent.visible) return; const u = m.userData; u.s = (u.s + dt*u.v) % u.len; let s = u.s;

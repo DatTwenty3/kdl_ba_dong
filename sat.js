@@ -5,11 +5,11 @@ const URL = (z, x, y) => `https://mt${(x + y) % 4}.google.com/vt/lyrs=s&x=${x}&y
 const SEG = 8, ROOTZ = 11, MAXZ = 20, MAXLOAD = 10, KEEP = 800, IDLE = 90;
 
 export class SatGround {
-  constructor(scene, geo, { onFail, onProgress } = {}) {
+  constructor(scene, geo, { onFail, onProgress, onPause } = {}) {
     this.geo = geo; this.group = new THREE.Group(); this.group.name = 'sat'; scene.add(this.group);
     this.loader = new THREE.TextureLoader(); this.loader.setCrossOrigin('anonymous');
     this.queue = []; this.loading = 0; this.frame = 0; this.loaded = new Set(); this.okCount = 0; this.failCount = 0;
-    this.onFail = onFail; this.onProgress = onProgress; this.bright = 1;
+    this.onFail = onFail; this.onPause = onPause; this.streak = 0; this.holdUntil = 0; this.hold = 30000; this.onProgress = onProgress; this.bright = 1;
     this.anis = 8; this.keep = KEEP; this.maxLoad = MAXLOAD; this.px = 460; this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.box = new THREE.Box3();
     // root tiles covering local box ±30 km
     const lat0 = geo.lat0 * Math.PI / 180, mLon = 111320 * Math.cos(lat0), mLat = 110574;
@@ -47,17 +47,21 @@ export class SatGround {
   }
   pump(cam, quick) {
     if (!quick) this.queue = this.queue.filter(n => { if (n.want >= this.frame - 3) return true; n.req = false; return false; });
-    if (!this.queue.length || this.loading >= this.maxLoad) return;
+    // server is refusing tiles: wait, then ask for a single tile before resuming
+    if (performance.now() < this.holdUntil) return;
+    const room = this.streak >= 24 ? 1 : this.maxLoad;
+    if (!this.queue.length || this.loading >= room) return;
     if (!quick) this.queue.sort((a, b) => pri(a, cam) - pri(b, cam));
-    while (this.queue.length && this.loading < this.maxLoad) {
+    while (this.queue.length && this.loading < room) {
       const nd = this.queue.shift(); this.loading++;
       this.loader.load(URL(nd.z, nd.x, nd.y), t => {
         this.loading--; nd.req = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = this.anis; t.generateMipmaps = true;
-        nd.tex = t; this.loaded.add(nd); this.okCount++; if (!nd.mesh) this.buildMesh(nd); else { nd.mesh.material.map = t; nd.mesh.material.needsUpdate = true; }
+        if (this.streak >= 24) { this.hold = 30000; this.onPause && this.onPause(false); } this.streak = 0; nd.tex = t; this.loaded.add(nd); this.okCount++; if (!nd.mesh) this.buildMesh(nd); else { nd.mesh.material.map = t; nd.mesh.material.needsUpdate = true; }
         this.onProgress && this.onProgress(this.okCount); this.pump(this.lastCam, true);
       }, undefined, () => {
-        this.loading--; nd.req = false; nd.tries = (nd.tries || 0) + 1; this.failCount++;
-        if (nd.tries >= 4) nd.fail = true; else nd.retryAt = performance.now() + 600 * nd.tries;
+        this.loading--; nd.req = false; nd.tries = (nd.tries || 0) + 1; this.failCount++; this.streak++;
+        if (this.streak >= 24) { nd.tries = 0; if (performance.now() >= this.holdUntil) { this.holdUntil = performance.now() + this.hold; this.hold = Math.min(this.hold * 2, 600000); } this.onPause && this.onPause(true); }
+        else if (nd.tries >= 4) nd.fail = true; else nd.retryAt = performance.now() + 600 * nd.tries;
         this.pump(this.lastCam, true);
         if (this.okCount === 0 && this.failCount >= 12 && this.onFail) { this.onFail(); this.onFail = null; }
       });

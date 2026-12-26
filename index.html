@@ -66,6 +66,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 .figs div{background:rgba(255,255,255,.08);border-radius:16px;padding:9px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
 .figs b{display:block;font-size:20px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
 .figs span{font-size:11.5px;color:var(--ink2)}
+.lab.off{visibility:hidden}
+#side .pts{margin:0 0 14px;padding-left:16px;font-size:13px;line-height:1.45}#side .pts li{margin:0 0 5px}
 #side h3{font-size:11.5px;margin:6px 0 8px;color:var(--ink2);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
 .leg{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:3px 9px;align-items:center;font-size:12.5px}
 .leg i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
@@ -187,7 +189,8 @@ body.clean #sidePanel{--pos:translateX(-30px)}body.clean #tools{--pos:translateX
   #side{flex:1;padding:22px 16px 18px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
   #side h2{font-size:18px;line-height:1.35;margin:0 48px 12px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #side .lead{font-size:14px}.leg{font-size:13.5px;gap:4px 10px}.figs span{font-size:12px}
-  #side h3{font-size:12px}
+  #side .pts{margin:0 0 14px;padding-left:16px;font-size:13px;line-height:1.45}#side .pts li{margin:0 0 5px}
+#side h3{font-size:12px}
   #sidePanel:not(.min) h2{white-space:normal}
   #sidePanel .fold{width:44px;height:44px;top:10px;right:10px;transform:rotate(180deg)}#sidePanel.min .fold{transform:none}
   #sidePanel,#tools,#note{background:rgba(10,20,28,.78)!important}
@@ -211,7 +214,6 @@ body.clean #sidePanel{--pos:translateX(-30px)}body.clean #tools{--pos:translateX
   /* labels: bigger hit area, overlaps hidden by app.js */
   .lab{font-size:11.5px}.lab.z{font-size:12.5px;padding:5px 12px 5px 8px}
   .lab.z::after{content:"";position:absolute;inset:-9px -4px}
-  .lab.off{visibility:hidden}
 }
 /* phone held sideways: sheet becomes a left column */
 @media(max-height:500px) and (orientation:landscape){
@@ -242,9 +244,9 @@ body.clean #sidePanel{--pos:translateX(-30px)}body.clean #tools{--pos:translateX
 <nav id="tabs" class="lg pill" data-glass="pill" aria-label="Phương án">
   <div class="segc">
     <button data-s="HT" aria-pressed="true">Hiện trạng</button>
-    <button data-s="PA1" aria-pressed="false"><b>PA1</b><span>Rừng Dương Tĩnh Tại</span></button>
-    <button data-s="PA2" aria-pressed="false"><b>PA2</b><span>Làng Biển</span></button>
-    <button data-s="PA3" aria-pressed="false"><b>PA3</b><span>Vòng Sóng</span></button>
+    <button data-s="PA1" aria-pressed="false"><b>PA1</b><span>Rừng, hồ, làng biển</span></button>
+    <button data-s="PA2" aria-pressed="false"><b>PA2</b><span>Rừng cửa sông</span></button>
+    <button data-s="PA3" aria-pressed="false"><b>PA3</b><span>Vòng Sóng, kênh gió</span></button>
   </div>
 </nav>
 
@@ -312,6 +314,6 @@ ib.onclick = e => { e.stopPropagation(); const o = note.classList.toggle('open')
 addEventListener('pointerdown', e => { if (!note.contains(e.target) && !ib.contains(e.target)) { note.classList.remove('open'); ib.setAttribute('aria-expanded', false); } });
 addEventListener('keydown', e => { if (e.key === 'Escape') { note.classList.remove('open'); ib.setAttribute('aria-expanded', false); } });
 </script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
