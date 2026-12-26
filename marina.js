@@ -9,7 +9,7 @@ const N_ARM = [[1366, -2430], [1500, -2442], [1690, -2434], [1830, -2388], [1908
 const S_ARM = [[1394, -2004], [1560, -2000], [1720, -2006], [1836, -2032]];
 
 export function createMarina(ctx) {
-  const { scene, renderer, LITE, H, label, addGlow, tubeAlong, flowMat, waterCommon, waterVert, sunDir, fogCol, M, vmat } = ctx;
+  const { scene, renderer, LITE, H, leafMat, label, addGlow, tubeAlong, flowMat, waterCommon, waterVert, sunDir, fogCol, M, vmat } = ctx;
   const { paint, box, cyl, cone, ball, gable, hash } = H;
   const lerp = THREE.MathUtils.lerp;
   const merge = a => mergeGeometries(a, false);
@@ -233,11 +233,10 @@ export function createMarina(ctx) {
   // quay (reclaimed strip in front of the sea wall), ramp from ĐT.913
   { const p = { stone: [], matte: [], metal: [], gloss: [], cloth: [], wood: [] }, s = new THREE.Shape(); [[1364, -2432], [1374, -2250], [1380, -2190], [1386, -2000], [1448, -2000], [1448, -2038], [1470, -2038], [1470, -2046], [1448, -2046], [1448, -2053], [1470, -2053], [1470, -2061], [1448, -2061], [1448, -2434]].forEach(([x, z], i) => i ? s.lineTo(x, -z) : s.moveTo(x, -z));
     const g = new THREE.ExtrudeGeometry(s, { depth: Q + 1.2, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -1.2, 0); p.stone.push(paint(g, '#cdc3b0'));
-    const r = new THREE.BoxGeometry(46, .5, 15); r.rotateZ(Math.atan2(Q - .1, 45)); r.translate(1354, Q / 2 - .28, AX - 14); p.stone.push(paint(r, '#8d8a84'));
     H.segBoxes([[1447.4, -2433], [1447.4, -2062]], 1.2, .35, Q, '#e8e2d4', p.stone);
     // palms, planters, benches, lamps, umbrellas
     const palms = [], glow = []; for (let z = -2418; z < -2068; z += 13) { if (Math.abs(z - AX) < 16) continue; palms.push([1437, z]); p.stone.push(cyl(1.5, 1.7, .6, 1437, Q, z, '#e6dfd0', 12)); p.wood.push(box(.6, .45, 3, 1441.5, Q, z + 6.5, '#a9794a')); p.metal.push(cyl(.06, .09, 4.6, 1444.6, Q, z + 6.5, '#353c41', 6), box(.9, .12, .3, 1444.3, Q + 4.6, z + 6.5, '#353c41')); glow.push([1444.1, Q + 4.4, z + 6.5]); }
-    addGlow(common, glow); const pm = new THREE.InstancedMesh(M.palm, matte, palms.length); palms.forEach(([x, z], i) => { o3.position.set(x, Q + .5, z); o3.rotation.set(0, hash(i * 3.3) * 6, 0); o3.scale.setScalar(.85 + hash(i) * .35); o3.updateMatrix(); pm.setMatrixAt(i, o3.matrix); }); pm.castShadow = true; pm.computeBoundingSphere(); common.add(pm);
+    addGlow(common, glow); const pm = new THREE.InstancedMesh(M.palm, leafMat, palms.length); palms.forEach(([x, z], i) => { o3.position.set(x, Q + .5, z); o3.rotation.set(0, hash(i * 3.3) * 6, 0); o3.scale.setScalar(.85 + hash(i) * .35); o3.updateMatrix(); pm.setMatrixAt(i, o3.matrix); }); pm.castShadow = true; pm.computeBoundingSphere(); common.add(pm);
     // boatyard: travel lift, cradles, workshop
     const bl = '#1f6fb2', X = 1458, Z = -2049.5; for (const dz of [-7.6, 7.6]) { p.gloss.push(box(9, .7, .7, X, Q + 1, Z + dz * .55, bl)); for (const dx of [-4, 4]) p.gloss.push(box(.6, 8.4, .6, X + dx, Q + 1, Z + dz * .55, bl)); for (const dx of [-4, 4]) p.matte.push(paint(tf(new THREE.CylinderGeometry(.75, .75, .6, 14).rotateX(Math.PI / 2), X + dx, Q + .75, Z + dz * .55), '#1c1f22')); p.gloss.push(box(9, .7, .7, X, Q + 9, Z + dz * .55, bl)); } p.gloss.push(box(.7, .7, 8.6, X - 4, Q + 9.3, Z, bl));
     p.cloth.push(box(.5, .1, 8, X - 2, Q + 2.2, Z, '#e0b12a'), box(.5, .1, 8, X + 2, Q + 2.2, Z, '#e0b12a')); for (const dx of [-2, 2]) for (const dz of [-4, 4]) p.metal.push(rod(V3(X + dx, Q + 2.2, Z + dz), V3(X + dx, Q + 9, Z + dz), .05, '#444444', 4));
@@ -324,7 +323,7 @@ export function createMarina(ctx) {
       const kc = s === 'PA2' ? '#a64b32' : '#6e5a3a'; for (const z of [-24, 24]) { for (const [dx, dz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) p.wood.push(cyl(.16, .16, 3.4, end + 5 + dx, Q, AX + z + dz, '#7c5836', 7)); p.matte.push(cone(7.6, 2.8, end + 5, Q + 3.4, AX + z, kc, 4, Math.PI / 4), cone(3, 1.6, end + 5, Q + 5.6, AX + z, kc, 4, Math.PI / 4)); p.wood.push(box(5, .45, .6, end + 5, Q, AX + z + 2.8, '#a9794a'), box(5, .45, .6, end + 5, Q, AX + z - 2.8, '#a9794a')); glow.push([end + 5, Q + 3, AX + z]); }
       boatsB.push({ k: 'super', x: end + 19.6, y: WL, z: AX, ry: Math.PI / 2, s: s === 'PA1' ? .62 : .9, ph: 1, roll: .008, col: '#f7f7f5' }); berths++;
     } else ring(p, piles, boatsB, ppl, glow, g);
-    terminal(s, p, glow, g);
+    terminal(s, p, glow, g, g);
     // terrace, cafe umbrellas
     for (let i = 0; i < 14; i++) { const x = 1431 - (i % 2) * 5, z = AX + 20 + Math.floor(i / 2) * 6.5; p.metal.push(cyl(.05, .05, 2.6, x, Q, z, '#dddddd', 5)); p.cloth.push(cone(1.9, .7, x, Q + 2.3, z, ['#ffffff', '#f2a65a', '#ffffff', '#3f8fa8'][i % 4], 8)); p.wood.push(cyl(.55, .55, .08, x, Q + .72, z, '#a9794a', 10)); p.matte.push(cyl(.05, .3, .72, x, Q, z, '#444444', 6)); for (const d of [0, 2.1, 4.2]) p.wood.push(box(.45, .46, .45, x + Math.cos(d) * 1.1, Q, z + Math.sin(d) * 1.1, '#8d6840')); }
     mesh(p, g); addGlow(g, glow);
@@ -367,7 +366,7 @@ export function createMarina(ctx) {
       }` })); f.renderOrder = 6; f.material.uniforms.uPx.value = Math.min(devicePixelRatio, 2); g.add(f); fountains.push(f);
   }
 
-  function terminal(s, p, glow, g) { // marina terminal north of the axis, long side facing the basin
+  function terminal(s, p, glow, g, G) { // marina terminal north of the axis, long side facing the basin
     const x = 1408, z = -2318, W = 26, D = 74;
     const glaz = (cx, cz, w, h, d, y, step = 3.2) => { p.window.push(box(w, h, d, cx, y, cz, '#48636e')); for (let k = -d / 2; k <= d / 2 + .01; k += step) for (const e of [-1, 1]) p.gloss.push(box(.14, h, .14, cx + e * (w / 2 + .03), y, cz + k, '#e9ebe9')); for (let k = -w / 2; k <= w / 2 + .01; k += step) for (const e of [-1, 1]) p.gloss.push(box(.14, h, .14, cx + k, y, cz + e * (d / 2 + .03), '#e9ebe9')); };
     p.stone.push(box(W + 12, .3, D + 10, x + 2, Q, z, '#e4dccb')); const y0 = Q + .3;
@@ -388,6 +387,14 @@ export function createMarina(ctx) {
     const tx = 1432, tz = -2404; p.gloss.push(cyl(1.7, 2.3, 17, tx, Q, tz, s === 'PA1' ? '#a67a4b' : '#f3f1ea', 20), cyl(4.4, 3.2, 1.2, tx, Q + 17, tz, '#e9e7df', 20), cyl(4.6, 4.6, .5, tx, Q + 21.4, tz, '#e9e7df', 20)); p.window.push(cyl(4.3, 3.8, 3.2, tx, Q + 18.2, tz, '#3b5560', 16)); p.metal.push(cyl(.08, .14, 7, tx, Q + 21.9, tz, '#dddddd', 6), rod(V3(tx - 1.6, Q + 23.6, tz), V3(tx + 1.6, Q + 23.6, tz), .12, '#dddddd', 5));
     // flags at the terminal
     for (let i = 0; i < 7; i++) { p.metal.push(cyl(.05, .08, 10, 1440, Q, -2264 + i * 4.6 - 14, '#e4e8ea', 6)); p.cloth.push(box(.04, 1.5, 2.5, 1440, Q + 8.2, -2264 + i * 4.6 - 12.7, i === 3 ? '#d42a20' : ['#2e86c1', '#ffffff', '#f2a65a'][i % 3])); }
+    // arrival court: parking bays, planters, seats
+    { const put = (g, mt, list, col) => { const im = new THREE.InstancedMesh(g, mt, list.length), o = new THREE.Object3D(), k = new THREE.Color(); list.forEach(([x, z, r = 0, sc = 1, y = Q + .03], i) => { o.position.set(x, y, z); o.rotation.y = r; o.scale.setScalar(sc); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (col) im.setColorAt(i, k.set(col[i % col.length])); }); im.castShadow = im.receiveShadow = true; G.add(im); };
+      const cars = [], bush = []; for (let i = 0; i < 8; i++) { const z = -2224 + i * 2.9; p.stone.push(box(5.2, .04, .12, 1382, Q + .02, z - 1.45, '#ffffff')); if (i % 4 !== 2) cars.push([1382, z, i % 3 ? 0 : Math.PI]); }
+      p.stone.push(box(5.4, .03, 23.4, 1382, Q, -2213.8, '#6d6e6c')); for (let i = 0; i < 5; i++) { const z = -2214 + i * 3.4; p.stone.push(box(1.7, .62, 2.6, 1390, Q, z, '#efebe0')); for (let j = -1; j < 2; j++) bush.push([1390, z + j * .75, j, .55, Q + .5]); }
+      for (const z of [-2262, -2215]) for (let i = 0; i < 3; i++) { p.stone.push(box(4.4, .5, 1.5, 1398 + i * 7, Q, z, '#efebe0')); for (let j = -1; j < 2; j++) bush.push([1398 + i * 7 + j * 1.35, z, j, .55, Q + .4]); }
+      for (let i = 0; i < 8; i++) { const t = (i + .5) / 8 * Math.PI * 2, x = 1409 + Math.cos(t) * 18.6, z = -2238.5 + Math.sin(t) * 18.6; p.metal.push(cyl(.07, .11, 6.4, x, Q, z, '#3a4147', 7), box(.9, .14, .34, x, Q + 6.4, z, '#3a4147')); glow.push([x, Q + 6.3, z]); }
+      if (s === 'PA3') for (let i = 0; i < 4; i++) { const z = -2186 + i * 24; for (let r = 0; r < 4; r++) p.gloss.push(box(2.6, .1, 14.5, 1397 + r * 3.3, Q + 4.55, z, '#1d3148')); p.metal.push(box(1.8, 1, 1.8, 1410, Q + 4.35, z - 6.5, '#c3c8ca'), box(1.8, 1, 1.8, 1410, Q + 4.35, z - 3.8, '#c3c8ca')); }
+      put(M.car, matte, cars, ['#f3f3f1', '#30343a', '#9da4a8', '#8d2f28', '#31547a']); put(M.bush, leafMat, bush, ['#f2f6dc', '#ffe6c8']); }
     // restaurants south of the axis
     for (let i = 0; i < 4; i++) { const cz = -2186 + i * 24, c = 1402; p.stone.push(box(18, .25, 20, c + 2, Q, cz, '#e4dccb')); glaz(c - 1, cz, 12, 3.6, 15, Q + .25, 3); s === 'PA3' ? p.gloss.push(box(17, .45, 18.5, c + 1, Q + 3.9, cz, '#f6f5f0')) : p.matte.push(tf(gable(19, 16, 3.6, 0, 0, 0, s === 'PA2' ? '#b5532f' : '#6f5b3d'), c, Q + 3.9, cz, Math.PI / 2)); for (const e of [-7.5, 7.5]) p.wood.push(cyl(.16, .16, 3.7, c + 8.4, Q + .25, cz + e, '#8a5f38', 7)); glow.push([c + 8, Q + 3.2, cz]); }
   }

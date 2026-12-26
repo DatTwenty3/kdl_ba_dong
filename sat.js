@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { grain } from './detail.js?v=3';
 
 /* Google satellite tiles (mt0–mt3) draped on the VN-2000 local frame, quadtree LOD. */
 const URL = (z, x, y) => `https://mt${(x + y) % 4}.google.com/vt/lyrs=s&x=${x}&y=${y}&z=${z}`;
@@ -39,7 +40,7 @@ export class SatGround {
     for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill(0).flatMap(() => [0, 1, 0]), 3));
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: nd.tex, color: new THREE.Color().setScalar(this.bright) }));
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: nd.tex, color: new THREE.Color().setScalar(this.bright) })); m.material.onBeforeCompile = grain;
     m.receiveShadow = true; m.renderOrder = -2; m.visible = false; this.group.add(m); nd.mesh = m;
   }
   request(nd) {

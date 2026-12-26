@@ -8,8 +8,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SatGround } from './sat.js?v=2';
-import { createMarina } from './marina.js?v=3';
+import { foliage, wallMat, roofMat, grain, roads, traffic, carGeo, asphalt, pavers, GL } from './detail.js?v=3';
+import { SatGround } from './sat.js?v=3';
+import { createMarina } from './marina.js?v=6';
 
 {
 const $ = s => document.querySelector(s);
@@ -208,6 +209,11 @@ M.angler = merge([cyl(.22, .25, .55, 0, .9, 0, '#34495e', 6), cyl(.24, .2, .65, 
 M.pitch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 M.court = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 M.roof = gable(1,1,1,0,0,0,'#ffffff');
+const FOL = foliage({ cyl, ball }), leafMat = FOL.mat(); Object.assign(M, FOL.F); const LEAF = new Set(['palm', 'tree', 'fruit', 'mang', 'mangrove', 'shade']);
+M.car = carGeo({ paint, box, cyl });
+{ const L = [M.hotel]; for (let f = 0; f < 3; f++) { const y = 1 + f * 3.4; for (let i = 0; i <= 10; i++) { const x = -20 + i * 4; for (const s of [-1, 1]) L.push(box(.22, 2.6, 1.1, x, y, s * 7, '#e3ddd0')); }
+    for (const s of [-1, 1]) { L.push(box(41.6, .07, .07, 0, y + 1, s * 7.45, '#8b8f90'), box(41.6, .75, .03, 0, y + .15, s * 7.45, '#9fb9bf')); for (let i = 0; i < 10; i++) L.push(box(.08, 2.3, .06, -18 + i * 4, y, s * 6.54, '#f2efe8'), box(1.2, .5, .5, -17.2 + i * 4, y, s * 6.95, i % 3 ? '#5f8f49' : '#7ba65a')); } }
+  for (let i = 0; i < 6; i++) L.push(box(1.7, .9, .9, 2 + i * 2.8, 11.8, -3, '#c9cdcf'), box(3.4, .1, 1.8, 1 + i * 3.6, 12.1, 2.6, '#22384e')); L.push(box(9, .35, 6, 0, 3.9, 10.2, '#f2efe8'), ...[-4, 4].map(x => cyl(.18, .18, 3, x, .9, 12.6, '#d9d4c7', 8))); M.hotel = merge(L); }
 
 /* models added with the new plans */
 M.mang = merge([...[0, 1, 2].map(i => { const g = new THREE.CylinderGeometry(.05, .09, 1.9, 3); g.rotateZ(.5); g.translate(.55, .8, 0); g.rotateY(i * 2.1); return paint(g, '#6a5846'); }), cyl(.13, .17, 1.6, 0, 1.2, 0, '#5a4a3a', 4), ball(2.7, 0, 3.7, 0, '#2f6236', .68, 0), ball(1.9, 1.5, 3.2, .8, '#3f7a40', .7, 0), ball(1.7, -1.2, 3.1, -1, '#356b39', .7, 0)]);
@@ -374,7 +380,8 @@ if (LITE) { sat.anis = Math.min(4, sat.anis); sat.keep = 260; sat.maxLoad = 6; }
 const [zr0, zr1, zr2, zr3] = data.geo.zoneRect;
 const zoneMat = new THREE.MeshLambertMaterial({ map: ZT.PA1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 const zoneMesh = new THREE.Mesh(new THREE.PlaneGeometry(zr2 - zr0, zr3 - zr1).rotateX(-Math.PI/2).translate((zr0+zr2)/2, .16, (zr1+zr3)/2), zoneMat);
-zoneMesh.renderOrder = -1; zoneMesh.receiveShadow = true; scene.add(zoneMesh);
+zoneMat.customProgramCacheKey = () => 'zone'; zoneMat.onBeforeCompile = s => { grain(s);   // the planning tint fades as the camera comes down, so close views show real ground
+  s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a *= mix(.12, 1., smoothstep(260., 1500., vGd));\n#include <alphatest_fragment>'); }; zoneMesh.renderOrder = -1; zoneMesh.receiveShadow = true; scene.add(zoneMesh);
 function setBase(b) {
   base = b; document.querySelectorAll('#base button').forEach(x => x.setAttribute('aria-pressed', x.dataset.b === b));
   sat.group.visible = b === 'sat'; ground.visible = ponds.visible = b === 'cad'; if (typeof applyGround === 'function' && cur) applyGround();
@@ -410,25 +417,40 @@ const bndLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(data.bnd
 bndLine.computeLineDistances(); scene.add(bndLine); bndLine.visible = false;
 
 /* kè */
-{ const L = []; data.ke.forEach(p => { segBoxes(p, 3.5, 1.6, 0, '#b9b6ab', L); segBoxes(p, .5, .7, 1.6, '#a4a196', L); });
-  const ke = new THREE.Mesh(merge(L), vmat()); ke.castShadow = ke.receiveShadow = true; scene.add(ke); }
+const keHT = new THREE.Group(); scene.add(keHT);
+data.ke.forEach(p0 => { let p = p0; if (p0.some(([x, z]) => x > 1255 && z < -2100)) { p = p0.filter(([x]) => x > 1380); if (p.length < 2) return; }   // only the sea-facing run; the other run lies on the carriageway
+  const L = []; segBoxes(p, 3.5, 1.6, 0, '#b9b6ab', L); segBoxes(p, .5, .7, 1.6, '#a4a196', L); const ke = new THREE.Mesh(merge(L), vmat()); ke.castShadow = ke.receiveShadow = true;
+  (p.some(([x, z]) => x > 1255 && z < -2100) ? keHT : scene).add(ke); });   // the two short walls at the end of ĐT.913 give way to the marina approach
 
 /* trees: 2 per CAD symbol, jittered */
 const TPS = 3, treeItems = []; data.trees.forEach(([x,z], i) => { for (let j = 0; j < TPS; j++) treeItems.push(j ? [x + (hash(i*3+j)-.5)*15, z + (hash(i*5+j+7)-.5)*15, i] : [x,z,i]); });
-const treeMat = vmat({ roughness: .9 });
-const trees = inst(M.casuarina, treeItems, treeMat, (o,[x,z],i,c) => { const s = .95 + hash(i*3.1)*.6; o.position.set(x + (hash(i*1.7)-.5)*5, 0, z + (hash(i*2.3)-.5)*5); o.scale.set(s, s*(.9+hash(i)*.3), s); o.rotation.y = hash(i)*6; c.setHSL(.27 + hash(i*5)*.06, .35, .55 + hash(i*9)*.3); }, { color: true });
+// extra stems around a CAD symbol never stand on a road, a house or a pond bank
+const blockG = new Map(), bk = (x, z) => Math.floor(x / 12) + ',' + Math.floor(z / 12), block = (x, z, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = bk(x + i * 12, z + j * 12); (blockG.get(k) || blockG.set(k, []).get(k)).push([x, z, r]); } };
+Object.values(data.ex).forEach(([w, c]) => along(c, 5, (x, z) => block(x, z, w / 2 + 3.4))); data.houses.forEach(([x, z, l, w, a]) => { const n = Math.max(1, Math.ceil(l / w)); for (let i = 0; i < n; i++) { const d = ((i + .5) / n - .5) * l; block(x + Math.cos(a) * d, z + Math.sin(a) * d, Math.min(12, w * .62 + 1.2)); } });
+const blocked = (x, z) => (blockG.get(bk(x, z)) || []).some(([a, b, r]) => Math.hypot(a - x, b - z) < r);
+const trees = inst(M.casuarina, treeItems, leafMat, (o,[x,z],i,c) => { const s = .95 + hash(i*3.1)*.6; o.position.set(x + (hash(i*1.7)-.5)*5, 0, z + (hash(i*2.3)-.5)*5); o.scale.set(s, s*(.9+hash(i)*.3), s); if (blocked(o.position.x, o.position.z)) o.scale.setScalar(.0001); o.rotation.y = hash(i)*6; c.setHSL(.2 + hash(i*5)*.09, .22, .72 + hash(i*9)*.24); }, { color: true });
 // casuarina belt filled in to the density of the satellite photo, identical in every scene (not counted as surveyed trees)
-const belt = inst(M.casuarina, LITE ? data.belt.filter((_, i) => i % 2) : data.belt, treeMat, (o,[x,z],i,c) => { const s = .9 + hash(i*2.9)*.5; o.position.set(x, 0, z); o.scale.set(s, s*(.9+hash(i)*.3), s); o.rotation.y = hash(i)*6; c.setHSL(.28 + hash(i*5)*.05, .33, .55 + hash(i*9)*.28); }, { color: true });
+const belt = inst(M.casuarina, LITE ? data.belt.filter((_, i) => i % 2) : data.belt, leafMat, (o,[x,z],i,c) => { const s = .9 + hash(i*2.9)*.5; o.position.set(x, 0, z); o.scale.set(s, s*(.9+hash(i)*.3), s); o.rotation.y = hash(i)*6; c.setHSL(.2 + hash(i*5)*.09, .22, .7 + hash(i*9)*.24); }, { color: true });
 scene.add(trees, belt); const treeBase = grab(trees);
-const crops = inst(M.bush, data.crops.flatMap(([x,z],i) => [[x,z],[x+(hash(i)-.5)*12, z+(hash(i+3)-.5)*12]]), vmat(), (o,[x,z],i,c) => { o.position.set(x,0,z); const s = .7 + hash(i)*.7; o.scale.setScalar(s); c.setHSL(.22 + hash(i*4)*.08, .45, .6 + hash(i)*.25); }, { color: true, cast: false });
+const crops = inst(M.bush, data.crops.flatMap(([x,z],i) => [[x,z],[x+(hash(i)-.5)*12, z+(hash(i+3)-.5)*12]]), leafMat, (o,[x,z],i,c) => { o.position.set(x,0,z); const s = .7 + hash(i)*.7; o.scale.setScalar(blocked(x, z) ? .0001 : s); c.setHSL(.18 + hash(i*4)*.1, .4, .74 + hash(i)*.2); }, { color: true, cast: false });
 scene.add(crops);
 
 /* houses from CAD footprints */
-const wallC = ['#f1ece0','#e8e2d2','#dfe6e8','#f3e7c9','#e9dccb','#d9dfe3'], roofC = ['#a3543b','#8f4a35','#3f6f93','#6b7b85','#b46a3f','#5b6c7a','#9a3f2e'];
-const H = data.houses.map(([x,z,l,w,a,t],i) => { const two = t === 0 && hash(i*7.7) > .82 && l*w > 60; return { x,z,l,w,a:-a, h: t ? 2.7 : (two ? 6.8 : 3.4 + hash(i)*1.1), r: t ? .8 : Math.min(2.4, w*.32) }; });
-const houses = inst(M.house, H, vmat({ roughness: .8 }), (o,h,i,c) => { o.position.set(h.x,0,h.z); o.rotation.y = h.a; o.scale.set(h.l, Math.max(.5, h.h - .25), h.w); c.set(wallC[i % wallC.length]); }, { color: true });
-const roofs = inst(M.roof, H, vmat({ roughness: .6, metalness: .15 }), (o,h,i,c) => { o.position.set(h.x,h.h,h.z); o.rotation.y = h.a; o.scale.set(h.l*1.06, h.r, h.w*1.1); c.set(roofC[(i*7) % roofC.length]); }, { color: true });
-scene.add(houses, roofs); const houseBase = grab(houses), roofBase = grab(roofs);
+const wallC = ['#efe9da','#e6dcc4','#d3e0dd','#f2e2b8','#e6cdb4','#cfd9de','#dfe6c8','#eed3c2','#bcd3cf','#f4f1ea'], roofC = ['#a8583f','#8f4a35','#4a7396','#7f8d93','#b46a3f','#8b9499','#9a4634','#4f7f74','#a39d92'];
+const roadPts = []; Object.values(data.ex).forEach(([, c]) => along(c, 12, (x, z) => roadPts.push([x, z])));
+const H = data.houses.map(([x,z,l,w,a,t],i) => { const two = t === 0 && hash(i*7.7) > .8 && l*w > 60 && l < 26; let b = 1e9, q = null; for (const p of roadPts) { const d = (p[0]-x)**2 + (p[1]-z)**2; if (d < b) { b = d; q = p; } }
+  let A = -a; if ((q[0]-x)*Math.sin(A) + (q[1]-z)*Math.cos(A) < 0) A += Math.PI;   // front door looks to the nearest road
+  return { x,z,l,w,a:A,t,i, h: t ? 2.7 : (two ? 6.9 : 3.6 + hash(i)*.9), r: t ? .8 : Math.min(2.6, w*.3) }; });
+const roadN = []; Object.values(data.ex).forEach(([w, c]) => along(c, 4, (x, z) => roadN.push([x, z, w/2 + 3.2])));
+const at2 = (h, lx, lz) => [h.x + Math.cos(h.a)*lx + Math.sin(h.a)*lz, h.z - Math.sin(h.a)*lx + Math.cos(h.a)*lz];
+const houses = inst(M.house, H, wallMat(), (o,h,i,c) => { o.position.set(h.x,0,h.z); o.rotation.y = h.a; o.scale.set(h.l, Math.max(.5, h.h - .25), h.w); c.set(wallC[Math.floor(hash(i*4.7) * wallC.length)]); }, { color: true });
+const roofs = inst(M.roof, H, roofMat(), (o,h,i,c) => { o.position.set(h.x,h.h - .3,h.z); o.rotation.y = h.a; o.scale.set(h.l + 1, h.r, h.w + 1.3); c.set(roofC[Math.floor(hash(i*2.9 + 1) * roofC.length)]); }, { color: true });
+// front veranda, stainless water tank
+const vg = merge([(() => { const g = new THREE.BoxGeometry(1, .07, 2.7); g.rotateX(.13); g.translate(0, 2.72, 1.3); return paint(g, '#ffffff'); })(), ...[-.47, -.16, .16, .47].map(x => box(.008, 2.5, .1, x, 0, 2.45, '#d9d4c8')), box(1, .16, 2.9, 0, 0, 1.35, '#b9b0a0')]);
+const veranda = inst(vg, H, vmat({ roughness: .7 }), (o,h,i,c) => { const [x, z] = at2(h, 0, h.w/2 + .1); o.position.set(x, 0, z); o.rotation.y = h.a; const [fx, fz] = at2(h, 0, h.w/2 + 2.8); o.scale.setScalar(h.t || h.l < 6 || hash(i*3.7) < .22 || roadN.some(p => Math.hypot(p[0]-fx, p[1]-fz) < p[2] + 1) ? .0001 : 1); if (o.scale.x === 1) o.scale.x = Math.min(h.l*.86, 15); c.set(['#9fb0b8','#b5796a','#7d9fae','#c9c2b2'][i % 4]); }, { color: true });
+const tk = merge([...[[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]].map(([x,z]) => cyl(.05,.05,3.4,x,0,z,'#6d7274',4)), box(1.3,.08,1.3,0,3.4,0,'#6d7274'), (() => { const g = new THREE.CylinderGeometry(.55, .55, 1.5, 14); g.rotateZ(Math.PI/2); g.translate(0, 4.05, 0); return paint(g, '#d5dadd'); })()]);
+const tankR = inst(tk, H, vmat({ roughness: .25, metalness: .75 }), (o,h,i) => { const [x, z] = at2(h, h.l/2 + 1.1, -h.w/2 + 1); o.position.set(x, 0, z); o.rotation.y = h.a; o.scale.setScalar(h.t || h.l*h.w < 45 || hash(i*8.3) > .42 ? .0001 : 1); });
+scene.add(houses, roofs, veranda, tankR); const houseBase = grab(houses), roofBase = grab(roofs), verB = grab(veranda), tkB = grab(tankR);
 
 /* round shrimp tanks: rims */
 { const L = data.tanks.map(([x,z,r]) => { const g = new THREE.TorusGeometry(r, .35, 4, 24); g.rotateX(Math.PI/2); g.translate(x,.5,z); return paint(g,'#3a4d58'); });
@@ -469,21 +491,12 @@ data.roadnames.forEach(([n,x,z]) => labCommon.add(label(n, x, 8, z, 'r')));
 
 /* ---------------- scenario groups ---------------- */
 const G = { HT: new THREE.Group() };
-const trams = [];
 const glowGeo = new THREE.SphereGeometry(.9, 8, 6);
 function addGlow(g, pts) {
   if (!pts || !pts.length) return; const m = new THREE.MeshBasicMaterial({ color: 0xffc070, fog: false }); glowMats.push(m);
   const im = inst(glowGeo, pts, m, (o,[x,y,z]) => o.position.set(x,y,z), { cast: false }); im.visible = false; im.userData.glow = true; g.add(im);
 }
-function buildAxis(g) {
-  g.add(tubeAlong(data.axis, 1.4, 1.1, flowMat('#ffb347', 36, .55, .25)));
-  // trams
-  const tg = merge([box(11,2.6,2.6,0,.5,0,'#f4f5f2'), box(10.6,.9,2.66,0,1.7,0,'#28485a'), box(11.2,.25,2.8,0,3.1,0,'#3f8f6e'), ...[-3.5,3.5].flatMap(x => [cyl(.45,.45,.3,x,.15,-1.3,'#222',10), cyl(.45,.45,.3,x,.15,1.3,'#222',10)])]);
-  for (const [route,n] of [[data.tram,3],[data.tram2,3]]) {
-    const pts = route.map(([x,z]) => new THREE.Vector3(x,0,z)); const len = pts.slice(1).reduce((s,p,i) => s + p.distanceTo(pts[i]), 0);
-    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(tg, vmat()); m.castShadow = true; m.userData = { pts, len, s: i/n*len, v: 7 + i }; g.add(m); trams.push(m); }
-  }
-}
+function buildAxis(g) { const m = tubeAlong(data.axis.filter(p => p[0] < 1290), .75, .14, flowMat('#ffb347', 36, .55, .25)); m.userData.glow = true; g.add(m); }
 function boardwalk(g, lines) {
   const L = [], posts = [];
   lines.forEach(p => { segBoxes(p, 3, .3, 3.2, '#9a7650', L); along(p, 9, (x,z) => posts.push([x,z])); });
@@ -559,7 +572,7 @@ function ribbon(c, w, y) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 const RMAT = { road: ['#3e4043', .6], lane: ['#d8d2c4', .62], path: ['#cbb293', .64], trail: ['#b39a6e', .6], mark: ['#f4f4f4', .7] };
-const RM = {}; for (const [k, [c]] of Object.entries(RMAT)) RM[k] = new THREE.MeshStandardMaterial({ color: c, roughness: .9, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+const RM = {}; for (const [k, [c]] of Object.entries(RMAT)) RM[k] = new THREE.MeshStandardMaterial({ color: c, roughness: .9, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }); RM.road = asphalt(); RM.lane = pavers();
 const PLAN_COL = { umbrella: brightC, cafe: ['#ffffff', '#e74c3c', '#f4d03f', '#16a085'], tent: ['#ffffff', '#f6d7a7', '#e9a36b', '#cfe3d6'], car: ['#e8e8e8', '#2b2b2b', '#b03a2e', '#5d6d7e', '#f4f6f6', '#1f618d', '#a9a9a9'], kayak: ['#e74c3c', '#f39c12', '#f4d03f', '#2e86c1'], flag: ['#d42a20', '#f4d03f', '#2e86c1'], angler: ['#ffffff', '#f6e3b4', '#d6eaf8', '#fadbd8'], stall: ['#ffffff', '#ffd7a0', '#ffb4a2', '#bfe6e0'], shop: ['#ffffff', '#fff3e0', '#f2fbff', '#fff8f0'] };
 const PLAN_MODEL = { raft: 'raft', fishdeck: 'fishdeck', angler: 'angler', villa: 'villa', bungalow: 'bungalow', hotel: 'hotel', pavilion: 'pavilion', tent: 'tent', umbrella: 'umbrella', hut: 'hut', mangrove: 'mangrove', tower: 'tower', lamp: 'lamp', car: 'car', palm: 'palm', tree: 'tree', fruit: 'fruit', reed: 'reed', shade: 'shade', club: 'club', shop: 'shop', cafe: 'cafe', visitor: 'visitor', gate: 'gate', bus: 'bus', tankr: 'tankr', basin: 'basin', pool: 'pool', shed: 'shed', solar: 'solar', fountain: 'fountain', flag: 'flag', fire: 'fire', yoga: 'yoga', spa: 'spa', aerator: 'aerator', guard: 'guard', kiosk: 'kiosk', kayak: 'kayak', lounger: 'lounger', net: 'net', slide: 'slide', mang: 'mang', sampan: 'sampan', khmer: 'khmer', stall: 'stall', market: 'market', amphi: 'amphi', conf: 'conf', zip: 'zip', jetty: 'jetty', pin: 'pin' };
 const NATURE = new Set(['palm', 'tree', 'fruit', 'reed', 'mangrove', 'mang', 'shade']);
@@ -608,7 +621,7 @@ function buildPlan(g, s) {
   if (boards.length) boardwalk(g, boards);
   if (bamboos.length) bambooBridge(g, bamboos);
   for (const [t, all] of Object.entries(P.obj)) {
-    const rows = LITE && t === 'mang' ? all.filter((_, i) => i % 5 < 3) : all; if (!rows.length) continue;
+    const rows = LITE && t === 'mang' ? all.filter((_, i) => i % 5 < 3) : t === 'shade' || t === 'lamp' || t === 'palm' || t === 'tree' ? all.filter(r => !(r[0] > 1296 && r[1] > -2262 && r[1] < -2222)) : t === 'fruit' ? all.filter(r => !blocked(r[0], r[1])) : all; if (!rows.length) continue;
     if (t === 'ferris') { rows.forEach(r => ferris(g, r)); continue; }
     if (t === 'pitch' || t === 'court') {
       const m = new THREE.InstancedMesh(M[t], new THREE.MeshStandardMaterial({ map: t === 'pitch' ? pitchTex : courtTex, roughness: .9, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }), rows.length);
@@ -617,25 +630,21 @@ function buildPlan(g, s) {
     }
     const geo = M[PLAN_MODEL[t]]; if (!geo) { console.warn('no model', t); continue; }
     const pal = PLAN_COL[t];
-    const im = inst(geo, rows, LIT.has(t) ? litMat() : vmat(t === 'pool' || t === 'basin' ? { roughness: .2 } : {}), (o, r, i, c) => {
+    const im = inst(geo, rows, LEAF.has(t) ? leafMat : LIT.has(t) ? litMat() : vmat(t === 'pool' || t === 'basin' ? { roughness: .2 } : {}), (o, r, i, c) => {
       o.position.set(r[0], t === 'kayak' || t === 'sampan' ? .45 : t === 'aerator' ? .35 : 0, r[1]); o.rotation.y = r[2];
       if (r.length > 3) { if (NATURE.has(t)) o.scale.setScalar(r[3]); else o.scale.set(r[3], 1, r[4]); }
       if (t === 'shop') o.rotation.y += Math.PI / 2;
-      if (pal) c.set(pal[i % pal.length]); else if (NATURE.has(t)) c.setHSL(.25 + hash(i * 3.3) * .08, .3, .62 + hash(i) * .3); else c.set('#ffffff');
+      if (pal) c.set(pal[i % pal.length]); else if (NATURE.has(t)) c.setHSL(.19 + hash(i * 3.3) * .1, .3, .74 + hash(i) * .22); else c.set('#ffffff');
     }, { color: true, cast: !['reed', 'pool', 'basin', 'pin', 'yoga'].includes(t) && !(LITE && t === 'mang') });
     g.add(im); if (NATURE.has(t)) planTrees.push(im);
     if (t === 'lamp') addGlow(g, rows.map(r => [r[0], 5.2, r[1]]));
     if (t === 'fire') addGlow(g, rows.map(r => [r[0], .9, r[1]]));
   }
 }
-const MAR = createMarina({ scene, renderer, LITE, H: { paint, box, cyl, cone, ball, gable, hash, segBoxes }, label, addGlow, tubeAlong, flowMat, waterCommon, waterVert, sunDir, fogCol, M, vmat });
+const MAR = createMarina({ scene, renderer, LITE, H: { paint, box, cyl, cone, ball, gable, hash, segBoxes }, leafMat, label, addGlow, tubeAlong, flowMat, waterCommon, waterVert, sunDir, fogCol, M, vmat });
 /* existing road network: kept on its CAD alignment in every option, resurfaced and lit */
-const exG = new THREE.Group(); exG.visible = false; scene.add(exG);
-{ const kerb = [], top = [], dash = [];
-  for (const [k, [w, c]] of Object.entries(data.ex)) { kerb.push(ribbon(c, w + 5, 0)); top.push(ribbon(c, w, 0)); if (w >= 7) along(c, 11, (x, z, a) => dash.push([x, z, a]));
-    exG.add(tubeAlong(c, .9, .32, flowMat('#ffe2a8', 60, .18, .12, 1.4))); }
-  for (const [gs, m, y] of [[kerb, RM.lane, .66], [top, RM.road, .74]]) { const q = new THREE.Mesh(mergeGeometries(gs, false), m); q.position.y = y; q.receiveShadow = true; q.renderOrder = -1; exG.add(q); }
-  exG.add(inst(box(4, .02, .18, 0, .8, 0, '#f4f4f4'), dash, vmat({ polygonOffset: true, polygonOffsetFactor: -14, polygonOffsetUnits: -14 }), (o, [x, z, a]) => { o.position.set(x, 0, z); o.rotation.y = a; }, { cast: false })); }
+const HB = { paint, box, cyl, ball }, RD = { HT: roads(data.ex, false, HB), PA: roads(data.ex, true, HB) }, TR = { HT: traffic(RD.HT, HB, true), PA: traffic(RD.PA, HB, LITE) };
+for (const k of ['HT', 'PA']) { RD[k].group.add(TR[k].group); scene.add(RD[k].group); }
 for (const s of ['PA1','PA2','PA3']) {
   const g = new THREE.Group(), O = data.opts[s]; G[s] = g;
   buildAxis(g); data.kpi[s].berths = MAR.build(s, g).berths; buildPlan(g, s);
@@ -665,15 +674,15 @@ function setScene(s) {
   cur = s; showBnd();
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === s));
   for (const k in G) G[k].visible = k === s;
-  exG.visible = s !== 'HT'; MAR.show(s);
+  RD.HT.group.visible = TR.HT.group.visible = keHT.visible = s === 'HT'; RD.PA.group.visible = TR.PA.group.visible = s !== 'HT'; MAR.show(s);
   applyGround();
   pMat.uniforms.uMask.value = WM.HT;
   const O = data.opts[s];
   hideSet(trees, treeBase, new Set(O ? O.treeRemove.flatMap(i => [i*3, i*3+1, i*3+2]) : []));
-  const hr = new Set(O ? O.houseRemove : []); hideSet(houses, houseBase, hr); hideSet(roofs, roofBase, hr);
+  const hr = new Set(O ? O.houseRemove : []); hideSet(houses, houseBase, hr); hideSet(roofs, roofBase, hr); hideSet(veranda, verB, hr); hideSet(tankR, tkB, hr);
   renderSide(s);
 }
-function applyGround() { const t = $('#tZone').checked && cur !== 'HT' ? T[cur] : T.HT; gMat.map = t; pMat.uniforms.uG.value = t; gMat.needsUpdate = true;
+function applyGround() { const t = base !== 'sat' && $('#tZone').checked && cur !== 'HT' ? T[cur] : T.HT; gMat.map = t; pMat.uniforms.uG.value = t; gMat.needsUpdate = true;
   zoneMesh.visible = base === 'sat' && cur !== 'HT' && $('#tZone').checked; if (ZT[cur]) zoneMat.map = ZT[cur]; zoneMat.needsUpdate = true; }
 document.querySelectorAll('#base button').forEach(b => b.onclick = () => setBase(b.dataset.b));
 $('#tFx').onchange = e => { bloom.enabled = e.target.checked; };
@@ -697,7 +706,7 @@ function setSun(hh) {
   hemi.intensity = .45 + day*.55; hemi.color.setHSL(.6, .45 - day*.25, .5 + day*.4);
   sat.setBright(1.55 + night*1.6);
   bloom.strength = .18 + night*.6; bloom.threshold = .92 - night*.3; bloom.radius = .55 + night*.2;
-  uNightG.value = night; glowMats.forEach(m => m.color.setRGB(1, .72, .38).multiplyScalar(1 + night*2.6));
+  uNightG.value = GL.uNight.value = night; glowMats.forEach(m => m.color.setRGB(1, .72, .38).multiplyScalar(1 + night*2.6));
   scene.traverse(o => { if (o.userData.glow) o.visible = night > .02; });
   flowMats.forEach(m => m.uniforms.uNight.value = night); MAR.setNight(night, day);
   renderer.toneMappingExposure = .5 + day*.4;
@@ -775,8 +784,7 @@ renderer.setAnimationLoop(() => {
   riders.forEach(({ g, m, at, ph }) => { if (g.visible) m.position.copy(at((t * .07 + ph) % 1)); });
   rotors.forEach(r => r.rotation.x += dt * r.userData.sp);
   boats.forEach(b => { b.position.y = Math.sin(t*1.3 + b.userData.ph)*.35; b.rotation.z = Math.sin(t*1.1 + b.userData.ph)*.04; });
-  trams.forEach(m => { if (!m.parent.visible) return; const u = m.userData; u.s = (u.s + dt*u.v) % u.len; let s = u.s;
-    for (let i = 0; i < u.pts.length-1; i++) { const L = u.pts[i].distanceTo(u.pts[i+1]); if (s <= L) { tmp.lerpVectors(u.pts[i], u.pts[i+1], s/L); m.position.copy(tmp); m.rotation.y = Math.atan2(-(u.pts[i+1].z-u.pts[i].z), u.pts[i+1].x-u.pts[i].x); break; } s -= L; } });
+  GL.uT.value = t; TR.HT.update(dt); TR.PA.update(dt);
   // shadow follows focus
   const tg = snapShadow(controls.target); sun.target.position.copy(tg); sun.position.copy(tg).addScaledVector(sunDir, 3000); sun.target.updateMatrixWorld();
   const dist = camera.position.distanceTo(tg); const ext = THREE.MathUtils.clamp(dist*.55, 250, 1400);
