@@ -314,6 +314,6 @@ ib.onclick = e => { e.stopPropagation(); const o = note.classList.toggle('open')
 addEventListener('pointerdown', e => { if (!note.contains(e.target) && !ib.contains(e.target)) { note.classList.remove('open'); ib.setAttribute('aria-expanded', false); } });
 addEventListener('keydown', e => { if (e.key === 'Escape') { note.classList.remove('open'); ib.setAttribute('aria-expanded', false); } });
 </script>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>
